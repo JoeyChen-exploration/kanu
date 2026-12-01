@@ -8,32 +8,45 @@ import type { MeResponse, TechBuyResponse, TechNodeView, TechResponse } from '@k
 import { WRITE_EVENT, api, newIdempotencyKey } from './api.ts';
 import { fmt } from './Card.tsx';
 
-/** 布局：每条分支两条"车道"，单个节点居中，二选一的 a 在左、b 在右 */
-const LANE = 118;
-const NODE_W = 106;
-const NODE_H = 58;
-const ROW = 92;
-const GUTTER = 54;
-const ROOT_Y = 34;
-const LABEL_Y = 98;
+/**
+ * 布局：每条分支两条"车道"，单个节点居中，二选一的 a 在左、b 在右。
+ * 2026-12-01 Joey：节点信息要更明显、排版协调 —— 车道宽、行高按可用空间铺满（有下限，太小就横向滚动），节点跟着变大。
+ */
+/** 车道最窄多少（节点 ≈ 车道 × 0.94）；再窄就横向拖动平移，不压扁节点 */
+const MIN_LANE = 132;
+const GUTTER = 56;
+const ROOT_Y = 30;
+const LABEL_Y = 92;
 const TIER1_Y = 150;
 const MAX_TIER = 6;
+/** 行距最小 = 节点高 + 连线留白 */
+const MIN_ROW_GAP = 30;
+
+/** 每条分支的颜色（节点顶部色条、分支标题牌） */
+const BRANCH_COLOR: Record<string, string> = { counter: '#ffb84a', appraisal: '#7cc4ff', goods: '#8fe0a8', phone: '#ff8ad8', store: '#c9a0ff' };
 
 type Pos = { x: number; y: number };
 
-function layout(branches: TechResponse['branches']) {
+function layout(branches: TechResponse['branches'], box: { w: number; h: number }) {
+  const lane = Math.max(MIN_LANE, Math.floor((box.w - GUTTER - 16) / (branches.length * 2)));
+  const nodeW = Math.min(210, Math.round(lane * 0.94));
+  const nodeH = 116;
+  const row = Math.max(nodeH + MIN_ROW_GAP, Math.floor((box.h - TIER1_Y - nodeH - 20) / (MAX_TIER - 1)));
   const pos = new Map<string, Pos>();
   branches.forEach((b, i) => {
-    const center = GUTTER + i * 2 * LANE + LANE;
+    const center = GUTTER + i * 2 * lane + lane;
     for (const n of b.nodes) {
-      const side = n.id.endsWith('a') ? -LANE / 2 : n.id.endsWith('b') ? LANE / 2 : 0;
-      pos.set(n.id, { x: center + side, y: TIER1_Y + (n.tier - 1) * ROW });
+      const side = n.id.endsWith('a') ? -lane / 2 : n.id.endsWith('b') ? lane / 2 : 0;
+      pos.set(n.id, { x: center + side, y: TIER1_Y + (n.tier - 1) * row });
     }
   });
-  const width = GUTTER + branches.length * 2 * LANE + 16;
-  const height = TIER1_Y + (MAX_TIER - 1) * ROW + NODE_H + 24;
-  return { pos, width, height, root: { x: (GUTTER + width - 16) / 2, y: ROOT_Y } };
+  const width = GUTTER + branches.length * 2 * lane + 16;
+  const height = TIER1_Y + (MAX_TIER - 1) * row + nodeH + 20;
+  return { pos, width, height, lane, nodeW, nodeH, row, root: { x: (GUTTER + width - 16) / 2, y: ROOT_Y } };
 }
+
+/** 节点右上角的状态字 */
+const STATE_TEXT: Record<string, string> = { owned: '已点亮', ready: '可以点', open: '差条件', locked: '未解锁', blocked: '已选另一条', soon: '之后开放' };
 
 const stateOf = (n: TechNodeView) => (n.owned ? 'owned' : n.soon ? 'soon' : n.exclusive?.owned ? 'blocked' : n.unlockable ? 'ready' : n.requires.every((r) => r.owned) && (n.anyOf.length === 0 || n.anyOf.some((r) => r.owned)) ? 'open' : 'locked');
 
@@ -44,6 +57,8 @@ export function TechPage({ onChange }: { onChange: (p: Partial<MeResponse>) => v
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const scroller = useRef<HTMLDivElement>(null);
+  /** 画布可用的大小：节点和间距按它铺满 */
+  const [box, setBox] = useState({ w: 900, h: 640 });
   const pan = useRef<{ x: number; y: number; l: number; t: number } | null>(null);
 
   useEffect(() => {
@@ -54,7 +69,16 @@ export function TechPage({ onChange }: { onChange: (p: Partial<MeResponse>) => v
   }, []);
 
   const nodes = useMemo(() => new Map((data?.branches ?? []).flatMap((b) => b.nodes).map((n) => [n.id, n])), [data]);
-  const geo = useMemo(() => (data ? layout(data.branches) : null), [data]);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [!!data]);
+  const geo = useMemo(() => (data ? layout(data.branches, box) : null), [data, box.w, box.h]);
   if (!data || !geo) return <section className="page"><h1>科技树</h1>{err ? <p className="error">{err}</p> : <p className="hint">加载中…</p>}</section>;
 
   const node = nodes.get(sel) ?? null;
@@ -75,7 +99,7 @@ export function TechPage({ onChange }: { onChange: (p: Partial<MeResponse>) => v
   // 连线：根 → 每条分支第 1 层；同分支前置实线；跨分支前置虚线（只画选中节点的）
   type Edge = { from: Pos; to: Pos; key: string; cls: string };
   const edges: Edge[] = [];
-  const bottom = (p: Pos): Pos => ({ x: p.x, y: p.y + NODE_H });
+  const bottom = (p: Pos): Pos => ({ x: p.x, y: p.y + geo.nodeH });
   for (const n of nodes.values()) {
     const to = geo.pos.get(n.id)!;
     if (n.tier === 1) edges.push({ from: { x: geo.root.x, y: geo.root.y + 22 }, to, key: `root-${n.id}`, cls: n.owned ? 'lit' : '' });
@@ -119,15 +143,16 @@ export function TechPage({ onChange }: { onChange: (p: Partial<MeResponse>) => v
       <div className="tech-layout">
         <div className="tech-scroll" ref={scroller} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <div className="tech-canvas" style={{ width: geo.width, height: geo.height }}>
+            {/* 每一层一条横向分隔带，左边写第几层 */}
+            {Array.from({ length: MAX_TIER }, (_, i) => (
+              <div key={i} className={`tier-band${i % 2 ? ' odd' : ''}`} style={{ top: TIER1_Y + i * geo.row - (geo.row - geo.nodeH) / 2, height: geo.row, width: geo.width }}><span>第 {i + 1} 层</span></div>
+            ))}
             <svg className="tech-edges" width={geo.width} height={geo.height} aria-hidden>
               {edges.map((e) => <path key={e.key} d={curve(e)} className={`tedge ${e.cls}`} />)}
             </svg>
-            {Array.from({ length: MAX_TIER }, (_, i) => (
-              <span key={i} className="tier-label" style={{ top: TIER1_Y + i * ROW + NODE_H / 2 - 8 }}>{i + 1} 层</span>
-            ))}
-            <div className="troot" style={{ left: geo.root.x - 60, top: geo.root.y - 20 }}>🏪 卡奴小店</div>
+            <div className="troot" style={{ left: geo.root.x - 75, top: geo.root.y - 22 }}>🏪 卡奴小店</div>
             {data.branches.map((b, i) => (
-              <div key={b.id} className="tbranch" style={{ left: GUTTER + i * 2 * LANE, top: LABEL_Y - 18, width: 2 * LANE }}>
+              <div key={b.id} className="tbranch" style={{ left: GUTTER + i * 2 * geo.lane + geo.lane * 0.2, top: LABEL_Y - 22, width: 2 * geo.lane * 0.8, '--b': BRANCH_COLOR[b.id] ?? '#f0c060' } as React.CSSProperties}>
                 <b>{b.name}</b><span>{b.contact}</span>
               </div>
             ))}
@@ -138,12 +163,13 @@ export function TechPage({ onChange }: { onChange: (p: Partial<MeResponse>) => v
                 <button
                   key={n.id}
                   className={`tnode ${st}${sel === n.id ? ' sel' : ''}${n.tracked ? ' tracked' : ''}`}
-                  style={{ left: p.x - NODE_W / 2, top: p.y, width: NODE_W, height: NODE_H }}
+                  style={{ left: p.x - geo.nodeW / 2, top: p.y, width: geo.nodeW, height: geo.nodeH, '--b': BRANCH_COLOR[n.branch] ?? '#f0c060' } as React.CSSProperties}
                   onClick={() => { setSel(n.id); setMsg(''); setErr(''); }}
                 >
-                  <span className="tnode-id">{n.id}{n.tracked ? ' 📌' : ''}</span>
+                  <span className="tnode-top"><span className="tnode-id">{n.id}</span>{n.tracked && <span title="追踪中">📌</span>}<span className={`tnode-state ${st}`}>{STATE_TEXT[st]}</span></span>
                   <span className="tnode-name">{n.name}</span>
-                  <span className="tnode-sub">{n.owned ? '已点亮' : n.soon ? `第 ${n.soon} 阶段` : fmt(n.price)}</span>
+                  <span className="tnode-effect">{n.effect}</span>
+                  <span className="tnode-sub">{n.owned ? '✓ 已点亮' : n.soon ? `第 ${n.soon} 阶段开放` : `${fmt(n.price)} 蓝图`}</span>
                 </button>
               );
             })}

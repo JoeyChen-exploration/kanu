@@ -830,3 +830,41 @@ button.primary.danger { background: #b3202a; color: #fff; }
 .news-item .hint { color: #6b5a3e; }
 .news-item header { display: flex; gap: 8px; align-items: center; font-size: 12px; color: #6b5a3e; }
 .news-rumor { padding: 0 6px; border-radius: 4px; background: #7f1d1d; color: #fde68a; }
+
+/* ======== 科技树节点（2026-12-01 Joey：信息更明显、排版协调）：后面的规则覆盖上面的旧样式 ======== */
+.tech-layout { grid-template-columns: minmax(0, 1fr) clamp(260px, 22%, 340px); gap: 14px; }
+.tech-scroll { height: calc(100cqh - 132px); max-height: none; }
+.tier-band { position: absolute; left: 0; background: rgba(255, 255, 255, 0.018); border-top: 1px solid rgba(255, 255, 255, 0.04); pointer-events: none; }
+.tier-band.odd { background: rgba(255, 255, 255, 0.035); }
+.tier-band span { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, 0.38); white-space: nowrap; }
+.troot { width: 150px; height: 44px; font-size: 17px; border-radius: 22px; box-shadow: 0 0 18px rgba(240, 192, 96, 0.3); z-index: 2; }
+.tbranch { z-index: 2; padding: 5px 8px 6px; border-radius: 10px; background: #12151c; border: 1px solid color-mix(in srgb, var(--b) 55%, transparent); box-shadow: 0 0 0 3px #0e1016, 0 4px 12px rgba(0, 0, 0, 0.4); }
+.tbranch b { font-size: 16px; color: var(--b); }
+.tbranch span { font-size: 11px; }
+.tnode { justify-content: flex-start; align-items: stretch; gap: 3px; padding: 8px 10px 7px; text-align: left; border-radius: 10px; overflow: hidden; z-index: 1;
+  background: #161a23; border: 1.5px solid rgba(255, 255, 255, 0.16); box-shadow: inset 0 3px 0 var(--b), 0 4px 10px rgba(0, 0, 0, 0.35); }
+.tnode:hover { transform: translateY(-2px); box-shadow: inset 0 3px 0 var(--b), 0 8px 18px rgba(0, 0, 0, 0.5); }
+.tnode-top { display: flex; align-items: center; gap: 4px; }
+.tnode-top .tnode-id { font-size: 11px; color: var(--b); }
+.tnode-state { margin-left: auto; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 17px; background: rgba(255, 255, 255, 0.08); color: var(--muted); white-space: nowrap; }
+.tnode-state.owned { background: #1f4a30; color: #8fe0a8; }
+.tnode-state.ready { background: var(--accent); color: #1a1408; }
+.tnode-state.open { background: rgba(240, 192, 96, 0.16); color: var(--accent); }
+.tnode-name { font-size: 17px; font-weight: 800; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tnode-effect { font-size: 12.5px; line-height: 1.35; color: #c3c9d6; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-height: 2.7em; }
+.tnode > * { flex-shrink: 0; }
+.tnode-sub { margin-top: auto; font-size: 12px; font-weight: 700; color: var(--muted); }
+.tnode.owned { background: linear-gradient(160deg, #1d3a29, #141c18); border-color: #5fbf7f; }
+.tnode.ready { border-color: var(--accent); box-shadow: inset 0 3px 0 var(--b), 0 0 14px rgba(240, 192, 96, 0.35); }
+.tnode.ready .tnode-sub { color: var(--accent); }
+.tnode.locked { opacity: 0.8; }
+.tnode.blocked { opacity: 0.45; }
+.tnode.soon { opacity: 0.72; border-style: dashed; background: #12151c; box-shadow: inset 0 3px 0 color-mix(in srgb, var(--b) 45%, transparent); }
+.tnode.sel { outline: 2px solid #fff; outline-offset: 3px; opacity: 1; }
+/* 右边详情 */
+.tech-detail { padding: 16px; gap: 10px; }
+.tech-detail-head .tnode-id { font-size: 12px; }
+.tech-detail-head h2 { font-size: 22px; }
+.tech-effect { font-size: 15px; line-height: 1.5; }
+.tech-flavor { font-size: 13px; }
+.tech-conds { font-size: 13px; gap: 4px; }

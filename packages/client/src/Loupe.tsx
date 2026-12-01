@@ -6,7 +6,6 @@
 // 贴图现在是 CSS 占位（style.css 的"放大镜细节：美术接入点"），美术到了换成图片，这里的代码不用改。
 import type { CardView, InspectionView } from '@kanu/shared/types';
 import { Card, VOID_CARDS } from './Card.tsx';
-import { uiZoom } from './ui-zoom.ts';
 import { FloatWindow } from './drag.tsx';
 
 /** 一处细节：kind 是贴图种类，x / y 是在卡面上的位置（0–100%），rot 旋转、size 大小（卡宽的百分比） */
@@ -83,13 +82,9 @@ const ZOOM = 2.6;
  * 跟着放大镜走的镜片：rect 是被看的那张卡在屏幕上的位置，(px, py) 是放大镜指着的点。
  * 镜片画在指尖上方（手机上手指不挡住），里面是这张卡在这一点附近放大 ZOOM 倍。
  */
-export function LoupeLens({ x: sx, y: sy, rect: r, card, inspection }: {
+export function LoupeLens({ x, y, rect, card, inspection }: {
   x: number; y: number; rect: DOMRect; card: CardView; inspection: InspectionView | null;
 }) {
-  // 屏幕坐标换回界面坐标（大屏整体放大时，ui-zoom.ts）
-  const z = uiZoom();
-  const x = sx / z, y = sy / z;
-  const rect = { left: r.left / z, top: r.top / z, width: r.width / z, height: r.height / z };
   const px = Math.min(Math.max(x - rect.left, 0), rect.width);
   const py = Math.min(Math.max(y - rect.top, 0), rect.height);
   return (

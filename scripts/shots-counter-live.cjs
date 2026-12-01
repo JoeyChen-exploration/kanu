@@ -11,9 +11,7 @@ fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const exe = path.join(process.env.LOCALAPPDATA, 'ms-playwright', 'chromium-1243', 'chrome-win64', 'chrome.exe');
   const browser = await chromium.launch({ executablePath: exe });
-  // VIEWPORT=2560x1100 可以测大屏整体放大（ui-zoom.ts）
-  const [W, H] = (process.env.VIEWPORT || '1280x720').split('x').map(Number);
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, recordVideo: { dir: OUT, size: { width: Math.min(W, 1920), height: Math.round(Math.min(W, 1920) * H / W) } } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, recordVideo: { dir: OUT, size: { width: 1280, height: 720 } } });
   const page = await ctx.newPage();
   const shot = (n) => page.screenshot({ path: path.join(OUT, `${n}.png`) });
   await page.goto('http://localhost:5173/');

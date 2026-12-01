@@ -7,7 +7,7 @@
 .sc-layer > * { position: absolute; }
 /* 层本身不接鼠标（不然最上面的层会挡住下面的道具），只有能点的东西接 */
 .sc-layer, .sc-inner { pointer-events: none; }
-.sc-prop, .sc-loose, .sc-lamp-hit { pointer-events: auto; }
+.sc-prop, .sc-loose, .sc-lamp-hit, .sc-on-counter { pointer-events: auto; }
 .sc-base { left: 0; top: 0; width: 100%; height: 100%; object-fit: fill; }
 
 /* ---- 窗口：雨、霓虹 ---- */
@@ -100,3 +100,18 @@
 .sc-credits-value { font: 800 clamp(16px, 2.1vw, 30px) "Unbounded", "Noto Sans SC", sans-serif; color: #ffd27a; text-align: center; letter-spacing: 0.03em;
   text-shadow: 0 1px 0 #6b4a1c, 0 2px 0 #3a2410, 0 0 12px #ffcf7a66; animation: sc-bump 0.4s ease-out; }
 @keyframes sc-bump { 0% { transform: scale(1.25); color: #fff2c4; } 100% { transform: none; } }
+
+/* ---- 拖卡交易：柜台交易区、柜台上的卡、拖着的卡、开价按钮 ---- */
+.sc-loose { touch-action: none; }
+.sc-counter-zone { border-radius: 6px; transition: background 0.15s, box-shadow 0.15s; display: grid; place-items: center; }
+.sc-counter-zone span { position: absolute; top: -1.8em; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 2px 10px; border-radius: 4px; background: #000a; font: 700 clamp(10px, 1.1vw, 16px) "Noto Sans SC", sans-serif; color: #fff2c4; text-shadow: 0 1px 2px #000, 0 0 8px #ffcf7a; }
+.sc-counter-zone.active { background: linear-gradient(180deg, #ffcf7a10, #ffcf7a26); box-shadow: inset 0 0 0 2px #ffcf7a66, 0 0 18px #ffcf7a33; }
+.sc-counter-zone.over { background: linear-gradient(180deg, #ffcf7a22, #ffcf7a44); box-shadow: inset 0 0 0 2px #ffcf7acc, 0 0 28px #ffcf7a66; }
+.sc-on-counter { width: 4.4%; aspect-ratio: 63 / 88; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; transform: perspective(700px) rotateX(52deg); transform-origin: 50% 100%; filter: drop-shadow(0 6px 4px #000b) brightness(0.95); transition: transform 0.15s, filter 0.15s; animation: sc-place 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.sc-on-counter img { width: 100%; height: 100%; border-radius: 6%; display: block; }
+.sc-on-counter:hover, .sc-on-counter.on { transform: perspective(700px) rotateX(44deg) translateY(-6%); filter: drop-shadow(0 0 6px #ffcf7acc) drop-shadow(0 10px 8px #000c); }
+.sc-drag-card { position: absolute; width: 7%; aspect-ratio: 63 / 88; transform: translate(-50%, -60%) rotate(-6deg); pointer-events: none; z-index: 6; filter: drop-shadow(0 22px 16px #000c); transition: transform 0.12s; }
+.sc-drag-card.over { transform: translate(-50%, -60%) rotate(0deg) scale(0.85); filter: drop-shadow(0 0 10px #ffcf7a) drop-shadow(0 12px 10px #000c); }
+.sc-drag-card img { width: 100%; height: 100%; border-radius: 6%; display: block; }
+.sc-offer { position: absolute; transform: translateX(-50%); z-index: 5; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 8px; background: linear-gradient(180deg, #4a423a, #2a241f); box-shadow: inset 0 1px 0 #ffe2a855, 0 3px 0 #17130f, 0 10px 20px #000c; animation: sc-fade 0.2s; white-space: nowrap; }
+.sc-offer > span { font: 600 13px "Noto Sans SC", sans-serif; color: #c9b892; }

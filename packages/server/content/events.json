@@ -1,0 +1,23 @@
+{
+  "note": "特殊事件（DESIGN 8.6）。每个营业日开门时最多发生一件：按 ppm 加权抽一次（科技树 C1 / C3 / C6 提高概率，见 balance.EVENTS）。when 限定条件（营业日 minDay / maxDay、信誉 minRep / maxRep、点过的科技 tech、悉尼日期 dates 形如 12-24）。effects 从固定菜单选：extraCustomers 多来几位某类客人；specialCustomer 第一位客人换成某类、心理价位 × floatMult；tagPremium 带某标签的卡今天心理价位 +pct（tag 写 * 随机挑一个）；wholesaleDiscount 今天电话批发再乘 mult；gift 送卡包（seriesId 写 * 随机系列）。文案里 {tag} {series} 会换成抽到的标签 / 系列名。改了以后管理接口 reload-content 生效。",
+  "events": [
+    { "id": "night-market", "ppm": 60000, "title": "夜市开张", "body": "下层区夜市今晚开张，街上人多了不少，今天会多来 3 位居民。",
+      "effects": [{ "kind": "extraCustomers", "type": "resident", "n": 3 }] },
+    { "id": "school-trip", "ppm": 40000, "title": "学校放假", "body": "附近的学校放假了，今天会多来 2 个学生。",
+      "effects": [{ "kind": "extraCustomers", "type": "student", "n": 2 }] },
+    { "id": "cruise-ship", "ppm": 30000, "when": { "minDay": 5 }, "title": "观光船靠港", "body": "一艘观光船停在星港，今天会多来 3 位观光客。",
+      "effects": [{ "kind": "extraCustomers", "type": "tourist", "n": 3 }] },
+    { "id": "upper-collector", "ppm": 30000, "when": { "minDay": 4, "minRep": 40 }, "title": "上层区藏家路过", "body": "听说有位上层区的藏家今天会路过，出手阔绰。今天第一位客人是收藏家，心理价位翻倍。",
+      "effects": [{ "kind": "specialCustomer", "type": "collector", "floatMult": 2 }] },
+    { "id": "tag-festival", "ppm": 50000, "title": "「{tag}」主题祭", "body": "街上在办「{tag}」主题祭，今天带「{tag}」标签的卡，客人心里的价都高 30%。",
+      "effects": [{ "kind": "tagPremium", "tag": "*", "pct": 0.3 }] },
+    { "id": "wholesale-clearance", "ppm": 30000, "when": { "minDay": 3 }, "title": "批发商清仓", "body": "批发商在清仓，今天打电话订货再打 6 折。",
+      "effects": [{ "kind": "wholesaleDiscount", "mult": 0.6 }] },
+    { "id": "landlord-gift", "ppm": 25000, "title": "房东心情好", "body": "塔姆先生今天心情不错，送了你 1 包《{series}》，放在你的卡包里了。",
+      "effects": [{ "kind": "gift", "seriesId": "*", "count": 1 }] },
+    { "id": "neon-crowd", "ppm": 30000, "when": { "tech": "C1" }, "title": "招牌引来人潮", "body": "新装的霓虹招牌在雨夜里特别显眼，今天会多来 2 位居民。",
+      "effects": [{ "kind": "extraCustomers", "type": "resident", "n": 2 }] },
+    { "id": "new-year", "ppm": 600000, "when": { "dates": ["01-01"] }, "title": "新年快乐", "body": "新年第一天，整个下层区都在过节：多来 3 位居民，房东还送了你 2 包《{series}》。",
+      "effects": [{ "kind": "extraCustomers", "type": "resident", "n": 3 }, { "kind": "gift", "seriesId": "*", "count": 2 }] }
+  ]
+}

@@ -287,9 +287,17 @@ kanu/
 | FR-NEWS-3 | `GET /api/news`：最近 NEWS.keepDays 天的新闻，只给 id、日期、标题、正文、来源、影响日期，不给真假和数值。前端顶栏 📰 日报浮窗 | 第二阶段 |
 | FR-ADMIN-6 | `GET /api/admin/news`（带真假和数值、模板、系列、标签）、`POST /api/admin/news { templateId?, target?, real?, source? }` 手动发一条并播报（已上线，管理页按钮以后加） | 第二阶段 |
 
+### 4.10.3 特殊事件（EVT，DESIGN 8.6，2026-12-01）
+
+| 编号 | 需求 | MVP |
+| --- | --- | --- |
+| FR-EVT-1 | 事件是配置数据：content/events.json（id、ppm、条件 when：minDay / maxDay / minRep / maxRep / tech / dates、效果 effects、标题和说明，文案可用 {tag} {series}）。纯函数 game/events.ts：eligible、rollEvent（按 ppm × 科技倍数加权掷一次，最多一件）、resolve（随机标签 / 系列定下来）、dayEffects、tagMindMult | 第二阶段 |
+| FR-EVT-2 | 迁移 23 day_events（owner、营业日、事件、抽中结果）。柜台开门（当天第一次定客人数）时 startDayEvents：deps.events 开着才掷（线上开，测试默认关）；多来的客人加进当天人数、按顺序强制类型；特殊客人插入后 float × floatMult；送的卡包 insertSealed(source = store)；写 day_event / event_gift 事件。卖卡心理价位乘 tagMindMult；电话批发报价乘 wholesaleMult | 第二阶段 |
+| FR-EVT-3 |  返回 events（id、标题、说明）；前端原版式柜台顶部横幅、场景版窗口上方纸条。管理接口 reload-content 同时重新读事件表 | 第二阶段 |
+
 ### 4.11 后续阶段（只列范围，开工前再细化）
 
-- 第二阶段：黑市卡包、卡贩、便衣与举报、治安巡查、藏匿室、派系（第一版，见 4.10.1）、信誉对顾客分布的影响、新闻事件。
+- 第二阶段：黑市卡包、卡贩、便衣与举报、治安巡查、藏匿室、派系（第一版，见 4.10.1）、信誉对顾客分布的影响、新闻（4.10.2）、特殊事件（4.10.3）。
 - 第三阶段：以卡换卡的担保交易和换卡集市（不涉及信用点，DESIGN 10.1、10.2）、全服市场价、排行榜、赛季系统（赛季积分、赛季成就、星冕 / 星尘卡包、S 系列限定卡）和身份组发放（需要 Bot 有管理身份组权限）。
 - 第四阶段：图鉴与套装加成、派系的后续奖励（FR-FAC-5）、合成、执照、第二个系列、鉴定小游戏、限时活动。
 

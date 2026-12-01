@@ -15,6 +15,7 @@ import type {
 } from '@kanu/shared/types';
 import { ApiError, fail, idempotencyKey, type Deps } from '../app.ts';
 import { gradeCard, inspect } from '../game/appraisal.ts';
+import { todayEffects } from '../events.ts';
 import { gradingFee } from '../game/price.ts';
 
 /** 这张卡的鉴定状态（只给主人） */
@@ -114,7 +115,8 @@ export function registerAppraisalRoutes(app: FastifyInstance, deps: Deps, now: (
   /** 批发商的报价：每种卡包一盒（DESIGN 4） */
   const wholesaleOffers = (ownerId: string) => repo.allSeries().map((s) => {
     const normal = PACKS[s.kind as PackType].price;
-    const discount = techEffects(repo.techOwned(ownerId)).wholesaleDiscount;
+    // 特殊事件"批发商清仓"：今天再乘一次
+    const discount = techEffects(repo.techOwned(ownerId)).wholesaleDiscount * todayEffects(repo, ownerId, repo.getPlayer(ownerId)!.game_day).wholesaleMult;
     return { seriesId: s.id, name: s.name, kind: s.kind, packs: WHOLESALE.boxPacks, normalPrice: normal * WHOLESALE.boxPacks, boxPrice: Math.round(normal * discount) * WHOLESALE.boxPacks };
   });
 

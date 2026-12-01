@@ -31,6 +31,7 @@ const appDeps = {
   currentSeries: config.currentSeries,
   now: () => Date.now() + config.devTimeOffsetMs,
   news: { rng: cryptoRng },
+  events: { rng: cryptoRng },
 };
 const app = buildApp(appDeps);
 if (config.devTimeOffsetMs) app.log.warn(`开发时钟偏移 ${config.devTimeOffsetMs / 3600e3} 小时（DEV_TIME_OFFSET_HOURS）`);

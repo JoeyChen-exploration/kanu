@@ -79,6 +79,8 @@ export function Counter({ credits, onPhone, onChange, onGo }: { credits: number;
   /** 拖到登记表上等确认的卡；打烊等确认 */
   const [registryCard, setRegistryCard] = useState<CardView | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
+  /** 场景里展开的那张事件纸条 */
+  const [eventOpen, setEventOpen] = useState<string | null>(null);
 
   const load = () => api<CounterResponse>('/counter').then(setData).catch((e: Error) => setErr(e.message));
   const loadInfo = () => Promise.all([api<FactionsResponse>('/factions'), api<ShowcaseResponse>('/showcase')])
@@ -153,6 +155,12 @@ export function Counter({ credits, onPhone, onChange, onGo }: { credits: number;
     };
     const overlay = (
       <>
+        {/* 今天的特殊事件（DESIGN 8.6）：窗口上方钉一张纸条，点了展开 */}
+        {(data.events ?? []).map((e, i) => (
+          <button key={e.id} type="button" className={`sc-event${eventOpen === e.id ? ' open' : ''}`} style={{ left: `${34 + i * 12}%` }} onClick={() => setEventOpen(eventOpen === e.id ? null : e.id)} title={e.body}>
+            <b>📌 {e.title}</b>{eventOpen === e.id && <span>{e.body}</span>}
+          </button>
+        ))}
         {registryCard && (
           <div className="sc-confirm" style={{ right: '8%', top: '30%' }}>
             <span>查「{registryCard.name}」在不在失窃登记表上？用掉 1 次</span>
@@ -203,6 +211,7 @@ export function Counter({ credits, onPhone, onChange, onGo }: { credits: number;
   return (
     <section className="page counter-page" data-drop="back" ref={pageRef}>
       <h2>柜台 · 第 {data.day} 天 <small>已接待 {data.served.length} 位</small></h2>
+      {(data.events ?? []).map((e) => <p key={e.id} className="day-event"><b>📌 今日事件：{e.title}</b> {e.body}</p>)}
       {msg && <p className="deal-msg">{msg}</p>}
 
       {data.current?.type === 'courier' && (

@@ -295,7 +295,11 @@ export interface CounterResponse {
   arrears?: { amount: number; week: number } | null;
   /** 巡查查出赃卡、等你选交出或打点：处理完才开门（DESIGN 8.3） */
   patrol?: PatrolView | null;
+  /** 今天的特殊事件（DESIGN 8.6） */
+  events?: DayEventView[];
 }
+/** 特殊事件（公开信息） */
+export interface DayEventView { id: string; title: string; body: string }
 
 export interface EndDayResponse {
   ok: true;

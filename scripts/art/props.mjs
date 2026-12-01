@@ -32,7 +32,7 @@ const PROPS = [
   { id: 'phone', name: '座机', x: [68.0, 79.0], y: [61.0, 79.5], pad: 0.5 },
   // 放大镜：美术给的框偏小，柄一直伸到 x 9% 左右
   { id: 'magnifier', name: '放大镜', x: [8.3, 20.6], y: [88.0, 96.0], pad: 0.5, threshold: 12 },
-  { id: 'binder', name: '卡册', x: [41.8, 50.5], y: [84.0, 94.7], pad: 2 },
+  { id: 'binder', name: '卡册', x: [41.8, 50.5], y: [84.0, 94.7], pad: 2, hull: true, threshold: 14 },
   { id: 'manual', name: '假卡识别手册', x: [56.0, 65.3], y: [83.2, 95.1], pad: 2 },
 ];
 /** 输出按 1920 宽的画面算（和场景底图一样） */
@@ -176,11 +176,12 @@ async function main() {
     for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) if (m[y * w + x]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     if (x1 < 0) { console.log(`  ✗ ${p.id}（${p.name}）：框里没找到差异，要单独出图`); continue; }
     // 边缘柔化：先缩 3 px 再模糊 6 px（羽化在原来的边上）
-    const shrunk = morph(m, w, h, 3, false);
+    // 2026-12-01 Joey 反馈卡册边缘发虚缺一块：羽化收窄（缩 1 px、模糊 1.5），硬边道具都取凸包
+    const shrunk = morph(m, w, h, 1, false);
     const alpha8 = Buffer.alloc(w * h);
     for (let i = 0; i < w * h; i += 1) alpha8[i] = shrunk[i] ? 255 : 0;
-    const soft = await sharp(alpha8, { raw: { width: w, height: h, channels: 1 } }).blur(4).extractChannel(0).raw().toBuffer();
-    const feather = 10;
+    const soft = await sharp(alpha8, { raw: { width: w, height: h, channels: 1 } }).blur(1.5).extractChannel(0).raw().toBuffer();
+    const feather = 4;
     const cx0 = Math.max(0, x0 - feather), cy0 = Math.max(0, y0 - feather), cx1 = Math.min(w - 1, x1 + feather), cy1 = Math.min(h - 1, y1 + feather);
     const cw = cx1 - cx0 + 1, ch = cy1 - cy0 + 1;
     const rgba = Buffer.alloc(cw * ch * 4);

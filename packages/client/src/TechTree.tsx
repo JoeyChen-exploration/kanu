@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { BLUEPRINT } from '@kanu/shared/balance';
 import type { MeResponse, TechBuyResponse, TechNodeView, TechResponse } from '@kanu/shared/types';
 import { WRITE_EVENT, api, newIdempotencyKey } from './api.ts';
-import { uiZoom } from './ui-zoom.ts';
 import { fmt } from './Card.tsx';
 
 /** 布局：每条分支两条"车道"，单个节点居中，二选一的 a 在左、b 在右 */
@@ -103,8 +102,8 @@ export function TechPage({ onChange }: { onChange: (p: Partial<MeResponse>) => v
   const onMove = (e: React.PointerEvent) => {
     const el = scroller.current;
     if (!pan.current || !el) return;
-    el.scrollLeft = pan.current.l - (e.clientX - pan.current.x) / uiZoom();
-    el.scrollTop = pan.current.t - (e.clientY - pan.current.y) / uiZoom();
+    el.scrollLeft = pan.current.l - (e.clientX - pan.current.x);
+    el.scrollTop = pan.current.t - (e.clientY - pan.current.y);
   };
   const onUp = () => { pan.current = null; };
 

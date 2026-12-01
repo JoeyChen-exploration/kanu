@@ -2,7 +2,7 @@
 // 横屏游戏（2026-11-17 用户定，版式学旺财牌局）：横屏时标签在左侧栏竖排，方屏 / 竖屏退回顶栏 + 底部标签，见 style.css 末尾。
 import { useEffect, useRef, useState } from 'react';
 import type { ConfigResponse, MeResponse } from '@kanu/shared/types';
-import { api } from './api.ts';
+import { WRITE_EVENT, api } from './api.ts';
 import { devLogin, insideDiscord, loginWithDiscord } from './discord.ts';
 import { GameDayContext, fmt } from './Card.tsx';
 import { Packs } from './pages/Packs.tsx';
@@ -40,6 +40,13 @@ export function App() {
   const started = useRef(false);
 
   const loadMe = async () => setState({ kind: 'ready', me: await api<MeResponse>('/me') });
+  // 资源栏跟着变：任何写操作成功后重新拿一次 /me（合并 300 毫秒内的多次写）
+  useEffect(() => {
+    let t = 0;
+    const onWrite = () => { window.clearTimeout(t); t = window.setTimeout(() => { api<MeResponse>('/me').then((me) => setState((s) => (s.kind === 'ready' ? { kind: 'ready', me } : s))).catch(() => {}); }, 300); };
+    window.addEventListener(WRITE_EVENT, onWrite);
+    return () => { window.removeEventListener(WRITE_EVENT, onWrite); window.clearTimeout(t); };
+  }, []);
 
   useEffect(() => {
     if (started.current) return; // StrictMode 下 effect 会跑两次，登录只做一次
@@ -74,11 +81,12 @@ export function App() {
       <header className="topbar">
         <Avatar url={me.user.avatar} />
         <span className="topbar-name">{me.user.name}</span>
-        <span className="topbar-credits">{fmt(me.credits)} 信用点</span>
-        <span className="topbar-day">第 {me.gameDay} 天</span>
-        <button className="topbar-book" onClick={() => setBooklet(true)} aria-label="新手手册">📖</button>
-        <button className="topbar-book topbar-phone" onClick={() => setPhone(!phone)} aria-label="电话">📞</button>
-        <button className="topbar-book topbar-news" onClick={() => setPaper(!paper)} aria-label="日报">📰</button>
+        <div className="topbar-tools">
+          <button className="topbar-book" onClick={() => setBooklet(true)} aria-label="新手手册" title="新手手册">📖</button>
+          <button className="topbar-book topbar-phone" onClick={() => setPhone(!phone)} aria-label="电话" title="电话">📞</button>
+          <button className="topbar-book topbar-news" onClick={() => setPaper(!paper)} aria-label="日报" title="空间站日报">📰</button>
+        </div>
+        <ResourceBar me={me} onGo={(t) => setTab(t as Tab)} />
       </header>
       {booklet && <Booklet onClose={() => setBooklet(false)} />}
       {paper && <NewsPaper onClose={() => setPaper(false)} />}
@@ -129,19 +137,38 @@ function DevTools({ onChange }: { onChange: (p: Partial<MeResponse>) => void }) 
   );
 }
 
+/**
+ * 资源栏（2026-12-01 Joey：信用点、蓝图等数字全部放到一起，方便查看）。横屏在左侧栏头像下面，竖屏在顶栏下面一排。
+ * 点一格跳到相关的页面。
+ */
+function ResourceBar({ me, onGo }: { me: MeResponse; onGo: (tab: string) => void }) {
+  const coins = me.wallet.coins === null ? '—' : !me.wallet.opened ? '未开户' : fmt(me.wallet.coins);
+  const rent = me.rent.owned ? { v: '已买下', s: '不用交租', warn: false }
+    : me.rent.arrears ? { v: fmt(me.rent.arrears.amount), s: '欠租！', warn: true }
+      : me.rent.next ? { v: fmt(me.rent.next.amount), s: me.rent.next.day - me.gameDay <= 0 ? '今天打烊交' : `${me.rent.next.day - me.gameDay} 天后交`, warn: me.rent.next.day - me.gameDay <= 1 && me.credits < me.rent.next.amount }
+        : null;
+  const cell = (key: string, icon: string, label: string, value: string, tab: string, extra = '') => (
+    <button key={key} type="button" className={`res res-${key}${extra}`} onClick={() => onGo(tab)} title={label}>
+      <span className="res-icon" aria-hidden>{icon}</span><span className="res-label">{label}</span><b className="res-value">{value}</b>
+    </button>
+  );
+  return (
+    <div className="resbar">
+      {cell('credits', '💰', '信用点', fmt(me.credits), 'shop')}
+      {cell('blueprints', '📐', '蓝图', fmt(me.blueprints), 'tech')}
+      {cell('coins', '🪙', '旺财金币', coins, 'shop')}
+      {cell('rep', '⭐', '信誉', String(me.reputation), 'shop')}
+      {cell('day', '📅', '营业', `第 ${me.gameDay} 天`, 'counter')}
+      {cell('packs', '📦', '今天还能订', `${me.packsLeftToday} 包`, 'packs')}
+      {rent && cell('rent', '🏷️', `摊位费 · ${rent.s}`, rent.v, 'shop', rent.warn ? ' warn' : '')}
+    </div>
+  );
+}
+
 function Shop({ me, onChange, onGo }: { me: MeResponse; onChange: (p: Partial<MeResponse>) => void; onGo: (tab: string) => void }) {
   return (
     <section className="page">
       <h1>你好，{me.user.name}</h1>
-      <section className="stats">
-        <div className="stat"><span className="label">信用点</span><span className="value">{fmt(me.credits)}</span></div>
-        <div className="stat">
-          <span className="label">旺财金币</span>
-          <span className="value">{me.wallet.coins === null ? '暂时查不到' : !me.wallet.opened ? '还没开户' : fmt(me.wallet.coins)}</span>
-        </div>
-        <div className="stat"><span className="label">信誉</span><span className="value">{me.reputation}</span></div>
-        <div className="stat"><span className="label">营业</span><span className="value">第 {me.gameDay} 天</span></div>
-      </section>
       <p className="hint">去"进货"开包，再到"柜台"把卡卖给顾客。不清楚规则就点 📖 看新手手册。</p>
       <RentPanel onChange={onChange} />
       <ExchangePanel onChange={onChange} />

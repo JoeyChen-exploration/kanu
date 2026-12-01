@@ -399,6 +399,8 @@ export interface MeResponse {
   ok: true;
   user: SessionUser;
   credits: number;
+  /** 科技树用的蓝图（2026-12-01 放进资源栏） */
+  blueprints: number;
   reputation: number;
   weekNo: number;
   wallet: WalletView;

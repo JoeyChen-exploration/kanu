@@ -23,10 +23,6 @@ fs.mkdirSync(OUT, { recursive: true });
   const glide = async (from, to, steps = 25) => { await page.mouse.move(at(...from).x, at(...from).y); await page.mouse.move(at(...to).x, at(...to).y, { steps }); };
 
   await shot('01-底图和道具');
-  // 视差：鼠标从左扫到右
-  await glide([10, 50], [90, 50], 40);
-  await page.waitForTimeout(400);
-  await shot('02-视差-鼠标在右');
   // 悬停每样道具
   for (const id of ['cabinet', 'sign', 'phone', 'magnifier', 'binder', 'manual']) {
     const b = await page.locator(`.sc-prop-${id}`).boundingBox();
@@ -66,9 +62,11 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.waitForTimeout(650);
   await shot('08-递到窗台');
   await page.waitForTimeout(1200);
-  // 收银机进账、台灯开关
-  await page.locator('.sc-register').click();
-  await page.locator('.sc-register').click();
+  // 信用点进账、台灯开关
+  await page.getByRole('button', { name: '模拟进账 +300' }).click();
+  await page.waitForTimeout(150);
+  await shot('10-信用点进账');
+  await page.getByRole('button', { name: '模拟进账 +300' }).click();
   await page.locator('.sc-lamp-hit').click();
   await page.waitForTimeout(800);
   await shot('09-台灯关');

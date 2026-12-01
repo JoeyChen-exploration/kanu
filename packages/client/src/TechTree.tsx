@@ -138,7 +138,7 @@ export function TechPage({ onChange }: { onChange: (p: Partial<MeResponse>) => v
     <section className="page tech-page">
       <div className="tech-head">
         <h1>科技树</h1>
-        <span className="hint">已点亮 {owned} / {open}（开放中）· 蓝图 <b>{fmt(data.blueprints)}</b> · 蓝图不够时点亮自动用信用点 1:1 换 · 永久保留</span>
+        <span className="hint">已点亮 {owned} / {open}（开放中）· 蓝图不够时点亮自动用信用点 1:1 换 · 永久保留</span>
       </div>
       <div className="tech-layout">
         <div className="tech-scroll" ref={scroller} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>

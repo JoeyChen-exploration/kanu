@@ -79,8 +79,9 @@ export interface PropSpec {
 
 const ORDER: PropId[] = ['cabinet', 'sign', 'note', 'clipboard', 'phone', 'binder', 'manual', 'magnifier'];
 
-export function SceneFrame({ credits, customer, props, dragging, dragZone, children, overlay, toast }: {
-  credits: number;
+export function SceneFrame({ customer, props, dragging, dragZone, children, overlay, toast }: {
+  /** 不再显示（数字统一在资源栏），留着参数免得调用方改动 */
+  credits?: number;
   /** 窗口里的客人（头像、台词气泡）；null 是窗口空着 */
   customer: ReactNode | null;
   props: Partial<Record<PropId, PropSpec>>;
@@ -130,10 +131,7 @@ export function SceneFrame({ credits, customer, props, dragging, dragZone, child
         </div>
         <div className="sc-layer sc-things">{children}</div>
       </div>
-      <div className="sc-credits" title="信用点">
-        <span className="sc-credits-label">信用点</span>
-        <b key={credits} className="sc-credits-value">{credits.toLocaleString('zh-CN')}</b>
-      </div>
+      {/* 信用点等数字 2026-12-01 起统一放在左边的资源栏（App.tsx ResourceBar），场景里不再单独挂牌 */}
       {overlay}
       {toast && <div className="sc-toast sc-toast-live">{toast}</div>}
     </div>

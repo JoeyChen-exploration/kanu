@@ -22,6 +22,7 @@ export function registerMeRoutes(app: FastifyInstance, deps: Deps, now: () => nu
       ok: true,
       user: { id: player.discord_id, name: player.display_name, avatar: player.avatar },
       credits: player.credits,
+      blueprints: player.blueprints,
       reputation: player.reputation,
       weekNo: player.week_no,
       wallet,

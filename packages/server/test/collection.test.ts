@@ -58,3 +58,17 @@ describe('图鉴：五本册 + 大师图鉴（DESIGN 3.6，FR-INV-5、FR-INV-12�
     expect(card.master).toBe(false);
   });
 });
+
+describe('停用的老模板借同名新卡的图（2026-12-01）', () => {
+  it('老卡 artId 指向同名的新模板；正常卡 artId 就是自己；对不上的用自己的编号', async () => {
+    const { app, repo } = setup();
+    cleanup = () => app.close();
+    await login(app);
+    repo.db.prepare("INSERT INTO card_templates (id, series_id, name, rarity, tags, retired) VALUES ('OLD-1', 'NEO', '拉面摊老板', 'SR', '[]', 1), ('OLD-2', 'NEO', '没有这张新卡', 'R', '[]', 1)").run();
+    const mk = (tpl: string) => repo.insertCard({ templateId: tpl, ownerId: '123456789012345678', authenticity: 'real', grade: '7', origin: 'legit', style: 'standard', serialNo: null, now: NOW });
+    const now = repo.db.prepare("SELECT id FROM card_templates WHERE name = '拉面摊老板' AND retired = 0").get() as { id: string };
+    expect(repo.cardView(mk('OLD-1'))).toMatchObject({ templateId: 'OLD-1', artId: now.id, rarity: 'SR' });
+    expect(repo.cardView(mk('OLD-2'))!.artId).toBe('OLD-2');
+    expect(repo.cardView(mk('NEO-09'))!.artId).toBe('NEO-09');
+  });
+});

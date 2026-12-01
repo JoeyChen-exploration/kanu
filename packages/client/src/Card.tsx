@@ -34,7 +34,8 @@ export function Card({ card, small }: { card: Pick<CardView, 'name' | 'rarity' |
   const looseDays = card.looseSinceDay != null ? day - card.looseSinceDay : null;
   const wear = wearLevel(looseDays);
   const slab = card.slab ?? null;
-  const isVoid = !!card.templateId && VOID_CARDS.has(card.templateId);
+  const art = card.artId ?? card.templateId;
+  const isVoid = !!art && VOID_CARDS.has(art);
   return (
     <div className={`card rarity-${card.rarity} style-${card.style}${small ? ' small' : ''}${wear && !isVoid ? ` wear-${wear}` : ''}${slab ? ' slabbed' : ''}${isVoid ? ' card-void' : ''}`} title={looseDays !== null ? `散放 ${looseDays} 天` : undefined}>
       {/* 鉴定的公开标记（DESIGN 5）：封壳评分（含错版认定）在壳顶上 */}
@@ -42,7 +43,7 @@ export function Card({ card, small }: { card: Pick<CardView, 'name' | 'rarity' |
       <div className="card-body">
         {/* 卡面窗口：卡面图画满 630 × 880，外圈 24 px 被卡框盖住 */}
         <div className="card-face">
-          <ArtImg srcs={card.templateId ? [ART.card(card.templateId)] : []} className="card-art-img" fallback={isVoid ? null : <div className="card-art" aria-hidden>{card.name.slice(0, 1)}</div>} />
+          <ArtImg srcs={art ? [ART.card(art)] : []} className="card-art-img" fallback={isVoid ? null : <div className="card-art" aria-hidden>{card.name.slice(0, 1)}</div>} />
         </div>
         <ArtImg srcs={[ART.frame(card.style)]} className="card-frame-img" fallback={null} />
         <div className="card-badge">

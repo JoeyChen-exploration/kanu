@@ -472,7 +472,9 @@ function createRepo(db: Database.Database) {
 
     cardsWithTemplate: `SELECT i.id, i.template_id, i.style, i.serial_no, i.location, i.binder_id, i.loose_since_day, i.created_at,
                                i.slab_score, i.slab_subgrades, i.slab_errata, i.grade_rejected, i.ready_day, i.acquired,
-                               t.name, t.rarity, t.tags, t.flavor, t.series_id, s.name AS series_name
+                               t.name, t.rarity, t.tags, t.flavor, t.series_id, s.name AS series_name,
+                               -- 停用的老模板（卡池改版前开出来的卡）没有卡面图：借同名的新模板的图
+                               COALESCE(CASE WHEN t.retired = 1 THEN (SELECT c.id FROM card_templates c WHERE c.name = t.name AND c.retired = 0 ORDER BY c.id LIMIT 1) END, t.id) AS art_id
                         FROM card_instances i JOIN card_templates t ON t.id = i.template_id JOIN series s ON s.id = t.series_id`,
   };
 
@@ -838,6 +840,7 @@ function createRepo(db: Database.Database) {
 interface CardViewRow {
   id: number;
   template_id: string;
+  art_id: string;
   style: Style;
   serial_no: number | null;
   location: CardLocation;
@@ -863,6 +866,7 @@ function toCardView(r: CardViewRow, newsMult = 1): CardView {
   return {
     id: r.id,
     templateId: r.template_id,
+    artId: r.art_id,
     name: r.name,
     seriesId: r.series_id,
     seriesName: r.series_name,

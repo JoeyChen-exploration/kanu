@@ -6,6 +6,7 @@ import {
   useCallback, useEffect, useRef, useState,
   type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
 } from 'react';
+import { uiZoom } from './ui-zoom.ts';
 
 const MOUSE_THRESHOLD = 6;
 const LONG_PRESS_MS = 250;
@@ -92,7 +93,7 @@ export function useDrag<T>(onDrop: (item: T, zone: string) => void) {
 
 /** 跟着手指 / 鼠标走的影子 */
 export function DragGhost({ x, y, children }: { x: number; y: number; children: ReactNode }) {
-  return <div className="drag-ghost" style={{ left: x, top: y }}>{children}</div>;
+  return <div className="drag-ghost" style={{ left: x / uiZoom(), top: y / uiZoom() }}>{children}</div>;
 }
 
 const readPos = (key: string): { x: number; y: number } | null => {
@@ -134,11 +135,12 @@ export function FloatWindow({ id, title, onClose, children, dropZone, className 
   const clamp = useCallback((x: number, y: number) => {
     const el = ref.current;
     const w = el?.offsetWidth ?? 320;
-    return { x: Math.min(Math.max(0, x), Math.max(0, window.innerWidth - w)), y: Math.min(Math.max(0, y), Math.max(0, window.innerHeight - 48)) };
+    const z = uiZoom();
+    return { x: Math.min(Math.max(0, x), Math.max(0, window.innerWidth / z - w)), y: Math.min(Math.max(0, y), Math.max(0, window.innerHeight / z - 48)) };
   }, []);
   useEffect(() => {
     // x < 0 表示还没摆过：居中，再按 cascade（存在 -1 - cascade 里）往右错开
-    setPos((p) => (p.x < 0 ? clamp((window.innerWidth - (ref.current?.offsetWidth ?? 320)) / 2 + (-1 - p.x) * 20, p.y) : clamp(p.x, p.y)));
+    setPos((p) => (p.x < 0 ? clamp((window.innerWidth / uiZoom() - (ref.current?.offsetWidth ?? 320)) / 2 + (-1 - p.x) * 20, p.y) : clamp(p.x, p.y)));
     const onResize = () => setPos((p) => clamp(p.x, p.y));
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
@@ -151,12 +153,12 @@ export function FloatWindow({ id, title, onClose, children, dropZone, className 
         className="float-title"
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest('button')) return;
-          grab.current = { dx: e.clientX - pos.x, dy: e.clientY - pos.y, id: e.pointerId };
+          grab.current = { dx: e.clientX / uiZoom() - pos.x, dy: e.clientY / uiZoom() - pos.y, id: e.pointerId };
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
           if (!grab.current || grab.current.id !== e.pointerId) return;
-          setPos(clamp(e.clientX - grab.current.dx, e.clientY - grab.current.dy));
+          setPos(clamp(e.clientX / uiZoom() - grab.current.dx, e.clientY / uiZoom() - grab.current.dy));
         }}
         onPointerUp={() => {
           grab.current = null;

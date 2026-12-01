@@ -9,6 +9,7 @@ import type { SessionCodec } from './auth/session.ts';
 import type { DiscordAuth } from './auth/discord.ts';
 import type { WalletClient } from './wallet/client.ts';
 import type { Rng } from './game/rng.ts';
+import type { EventDef } from './game/events.ts';
 import type { Notifier } from './notify/discord.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerMeRoutes } from './routes/me.ts';
@@ -43,6 +44,8 @@ export interface Deps {
   now?: () => number;
   /** 空间站日报（DESIGN 8.2）：传了才会到点自动发新闻（线上传 cryptoRng；测试默认不开，免得打乱别的测试） */
   news?: { rng: Rng } | false;
+  /** 特殊事件（DESIGN 8.6）：传了才会在开门时掷（线上传 cryptoRng；测试默认不开，免得打乱别的测试）。list 给测试换事件表 */
+  events?: { rng: Rng; list?: EventDef[] } | false;
   /** 卡册服务；不传就由 buildApp 用 repo 和 rng 建一个 */
   binders?: BinderService;
 }

@@ -90,6 +90,14 @@ export const BLACK_MARKET = { seriesId: 'BLK', perDay: 3 };
  *   demand：带某个标签的顾客需求翻倍（顾客多一次 tagChance 点名这个标签）
  *   police：巡查和便衣出现率 × policeMult
  */
+/**
+ * 特殊事件（DESIGN 8.6，2026-12-01 上线）：每个营业日开门时最多发生一件，事件写在 content/events.json（配置数据，不改代码就能加）。
+ * 点了这些科技，所有事件的概率乘这个倍数（TECH-TREE 3.1：C1、C3、C6 顺带提高特殊事件的触发概率）。
+ */
+export const EVENTS = {
+  techPpmMult: { C1: 1.2, C3: 1.2, C6: 1.5 } as Record<string, number>,
+};
+
 export const NEWS = {
   hour: 8,
   rumorPpm: 300_000,

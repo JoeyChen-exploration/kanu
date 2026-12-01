@@ -156,10 +156,10 @@ function ResourceBar({ me, onGo }: { me: MeResponse; onGo: (tab: string) => void
     <div className="resbar">
       {cell('credits', '💰', '信用点', fmt(me.credits), 'shop')}
       {cell('blueprints', '📐', '蓝图', fmt(me.blueprints), 'tech')}
-      {cell('coins', '🪙', '旺财金币', coins, 'shop')}
+      {cell('coins', '🪙', '金币', coins, 'shop')}
       {cell('rep', '⭐', '信誉', String(me.reputation), 'shop')}
-      {cell('day', '📅', '营业', `第 ${me.gameDay} 天`, 'counter')}
-      {cell('packs', '📦', '今天还能订', `${me.packsLeftToday} 包`, 'packs')}
+      {cell('day', '📅', '营业', `第${me.gameDay}天`, 'counter')}
+      {cell('packs', '📦', '今天可订', `${me.packsLeftToday} 包`, 'packs')}
       {rent && cell('rent', '🏷️', `摊位费 · ${rent.s}`, rent.v, 'shop', rent.warn ? ' warn' : '')}
     </div>
   );

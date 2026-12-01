@@ -27,6 +27,8 @@ import { rentDueToday, runDay } from '../game/rent.ts';
 import { rentForWeek } from '../game/price.ts';
 import { chance } from '../game/rng.ts';
 import { bumpFaction, policeMultOf } from '../factions.ts';
+import { startDayEvents, todayEffects, todayEvents } from '../events.ts';
+import { tagMindMult } from '../game/events.ts';
 
 const lines = loadLines();
 
@@ -100,10 +102,15 @@ export function registerCounterRoutes(app: FastifyInstance, deps: Deps, now: () 
     if (player.day_customer_count === 0) {
       // 科技树 C2 二号柜台：每天多来几位
       repo.setDayCustomerCount(ownerId, rollCustomerCount(rng, extra + tech.customersPerDay));
+      // 特殊事件（DESIGN 8.6）：开门时掷一次，多来的客人加进今天的人数
+      const more = startDayEvents(deps, ownerId, player.game_day, t);
+      if (more) repo.setDayCustomerCount(ownerId, repo.getPlayer(ownerId)!.day_customer_count + more);
       player = repo.getPlayer(ownerId)!;
     }
     const day = dayKey(player.game_day);
     let rows = repo.customersFor(ownerId, day);
+    const evFx = todayEffects(repo, ownerId, player.game_day);
+    const events = todayEvents(repo, ownerId, player.game_day).map((e) => ({ id: e.id, title: e.title, body: e.body }));
     // 电话批发的货：隔日送达，到日子了、今天还有名额，下一位就是送货员（占一个名额，2026-11-18 用户定）
     const order = repo.pendingOrder(ownerId);
     const due = order && player.game_day >= order.ordered_day + WHOLESALE.deliveryDays;
@@ -124,7 +131,9 @@ export function registerCounterRoutes(app: FastifyInstance, deps: Deps, now: () 
       // 珍藏柜是门面：按顾客进门那一刻柜里的卡算展示分，抬高预算、心理价位和耐心；分够高还可能引来大藏家
       const score = showcaseScore(repo.showcaseCards(ownerId).map((x) => ({ rarity: x.rarity as Rarity, style: x.style })));
       const showcase = showcaseEffects(score);
-      const forceType: CustomerType | undefined = rows.length >= player.day_customer_count - extra ? 'collector'
+      // 特殊事件点名的客人排在当天最前面（上层区藏家、夜市的居民……）
+      const evForced = evFx.forced[rows.length];
+      const forceType: CustomerType | undefined = evForced ? evForced.type : rows.length >= player.day_customer_count - extra ? 'collector'
         : grandChancePpm(score) > 0 && chance(rng, grandChancePpm(score)) ? 'grand' : undefined;
       // 科技树 G2 卡贩门路：这一位有 dealerPpm 的概率是卡贩，带 1–3 张卡来卖（DESIGN 4 柜台收卡）
       if (!forceType && tech.dealerPpm > 0 && chance(rng, tech.dealerPpm)) {
@@ -142,7 +151,7 @@ export function registerCounterRoutes(app: FastifyInstance, deps: Deps, now: () 
         });
         rows = repo.customersFor(ownerId, day);
         const cur = rows.find((c) => c.status === 'waiting') ?? null;
-        return { day: player.game_day, current: cur ? view(cur) : null, served: rows.filter((c) => c.status !== 'waiting').map(view), done: false, arrears: player.rent_due > 0 ? { amount: player.rent_due, week: player.rent_week } : null };
+        return { day: player.game_day, current: cur ? view(cur) : null, served: rows.filter((c) => c.status !== 'waiting').map(view), done: false, arrears: player.rent_due > 0 ? { amount: player.rent_due, week: player.rent_week } : null, events };
       }
       // 科技树 C1 霓虹招牌：所有顾客耐心 +1
       const rolled = rollCustomer(rng, { inventory: repo.sellableCards(ownerId).map(toSellable), packs: sellablePacks(ownerId), templates, series, typicalPrice, forceType, showcase, hotTags: repo.newsEffects().hotTags });
@@ -155,6 +164,7 @@ export function registerCounterRoutes(app: FastifyInstance, deps: Deps, now: () 
         patience: c.patience, max_patience: c.patience, line: say(greetType, 'greet', { demand: demandText(c.type, c.demand) }), budget_low: c.budgetLow, budget_high: c.budgetHigh, created_at: t,
       });
       if (undercover) repo.markUndercover(newId);
+      if (evForced && evForced.floatMult !== 1) repo.setCustomerFloat(newId, c.float * evForced.floatMult);
       rows = repo.customersFor(ownerId, day);
     }
     const current = rows.find((c) => c.status === 'waiting') ?? null;
@@ -165,6 +175,7 @@ export function registerCounterRoutes(app: FastifyInstance, deps: Deps, now: () 
       done: !current && !patrolNow && rows.length >= player.day_customer_count,
       arrears: player.rent_due > 0 ? { amount: player.rent_due, week: player.rent_week } : null,
       patrol: patrolNow,
+      events,
     };
   };
   const counterTx = repo.db.transaction(counterState);
@@ -324,7 +335,8 @@ export function registerCounterRoutes(app: FastifyInstance, deps: Deps, now: () 
         if (!matchesCard(card, demand)) throw new ApiError(400, 'not_wanted', '这位顾客不要这张卡');
         // 卡册效果：放在好卡册里的卡卖得贵一点（心理价位和快速出售价一起乘）
         const mult = deps.binders!.priceMultiplier(ownerId, view.binderId, type);
-        mind = Math.round(mindPrice(type, c.float, card, techEffects(repo.techOwned(ownerId)).middlemanPct) * mult);
+        // 特殊事件的标签主题祭：带这个标签的卡今天心理价位更高
+        mind = Math.round(mindPrice(type, c.float, card, techEffects(repo.techOwned(ownerId)).middlemanPct) * mult * tagMindMult(todayEffects(repo, ownerId, player.game_day).tagPct, card.tags));
         ask = price === 'quick' ? Math.round(quickPrice(type, card) * mult) : price;
         authenticity = inst.authenticity;
         stolen = inst.origin === 'stolen';

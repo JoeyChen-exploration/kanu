@@ -291,6 +291,15 @@ const MIGRATIONS: string[] = [
      created_at INTEGER NOT NULL
    );
    CREATE INDEX news_date ON news (date);`,
+  // 23：特殊事件（DESIGN 8.6）。每个玩家每个营业日最多一件，抽中的结果（随机参数已定）存在 data
+  `CREATE TABLE day_events (
+     owner_id   TEXT NOT NULL REFERENCES players(discord_id),
+     game_day   INTEGER NOT NULL,
+     event_id   TEXT NOT NULL,
+     data       TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     PRIMARY KEY (owner_id, game_day, event_id)
+   );`,
 ];
 
 /** 营业日在 customers、daily_usage 里的键 */
@@ -569,6 +578,13 @@ function createRepo(db: Database.Database) {
     adminExchanges: (status: string | null, limit = 100) =>
       (status ? db.prepare('SELECT * FROM exchanges WHERE status = ? ORDER BY id DESC LIMIT ?').all(status, limit) : db.prepare('SELECT * FROM exchanges ORDER BY id DESC LIMIT ?').all(limit)) as ExchangeRow[],
     adminSetDay: (discordId: string, day: number) => db.prepare('UPDATE players SET game_day = ?, day_customer_count = 0 WHERE discord_id = ?').run(day, discordId),
+    // ---- 特殊事件（DESIGN 8.6） ----
+    insertDayEvent: (ownerId: string, day: number, eventId: string, data: unknown, now: number) =>
+      db.prepare('INSERT OR IGNORE INTO day_events (owner_id, game_day, event_id, data, created_at) VALUES (?, ?, ?, ?, ?)').run(ownerId, day, eventId, JSON.stringify(data), now),
+    dayEvents: (ownerId: string, day: number) =>
+      (db.prepare('SELECT data FROM day_events WHERE owner_id = ? AND game_day = ? ORDER BY created_at').all(ownerId, day) as Array<{ data: string }>).map((r) => JSON.parse(r.data) as unknown),
+    setCustomerFloat: (id: number, float: number) => db.prepare('UPDATE customers SET float = ? WHERE id = ?').run(float, id),
+
     // ---- 新闻（DESIGN 8.2） ----
     insertNews: (n: { date: string; template: string; kind: string; target: string | null; title: string; body: string; source: string; real: boolean; mult: number; startDate: string; endDate: string; manual: boolean; now: number }) =>
       Number(db.prepare('INSERT INTO news (date, template, kind, target, title, body, source, real, mult, start_date, end_date, manual, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

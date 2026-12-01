@@ -4,7 +4,7 @@
 //   GET  /api/admin/players/:id          玩家详情：信用点、房租、库存（含隐藏属性）、最近 100 条日志
 //   POST /api/admin/grant                发信用点（可正可负）或指定卡，必须写原因（幂等，写日志）
 //   POST /api/admin/players/:id/day      跳到第几个营业日（内测快速测房租用，FR-ADMIN-5 的"缩短一周"）
-//   POST /api/admin/reload-content       重新导入 content/series/*.json 的卡牌模板（FR-ADMIN-4）
+//   POST /api/admin/reload-content       重新导入 content/series/*.json 的卡牌模板（FR-ADMIN-4），重新读特殊事件表 content/events.json
 //   GET  /api/admin/exchanges?status=    兑换单
 //   POST /api/admin/exchanges/:id/retry  用同一个 key 再调一次旺财（报过警的也能手动重试）
 //   POST /api/admin/exchanges/:id/close  {outcome: 'done' | 'refund', reason}  人工关单：核实到账了 / 核实没到账、退信用点
@@ -12,6 +12,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { STYLES, type Style } from '@kanu/shared/balance';
 import { ApiError, fail, idempotencyKey, type Deps } from '../app.ts';
 import { importAllSeries } from '../content.ts';
+import { reloadEvents } from '../events.ts';
 import { applyRedeem, redeemKey } from './exchange.ts';
 import { rentStatus } from '../day.ts';
 
@@ -111,8 +112,10 @@ export function registerAdminRoutes(app: FastifyInstance, deps: Deps, now: () =>
     if (!adminId) return reply;
     try {
       const series = repo.db.transaction(() => importAllSeries(repo))();
-      repo.logEvent(null, now(), 'admin_reload_content', { admin: adminId, series });
-      return { ok: true, series, templates: repo.allTemplates().length };
+      // 特殊事件表（content/events.json）也重新读
+      const events = reloadEvents();
+      repo.logEvent(null, now(), 'admin_reload_content', { admin: adminId, series, events });
+      return { ok: true, series, templates: repo.allTemplates().length, events };
     } catch (e) {
       return fail(reply, 400, 'bad_content', (e as Error).message);
     }

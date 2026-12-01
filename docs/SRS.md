@@ -293,7 +293,7 @@ kanu/
 | --- | --- | --- |
 | FR-EVT-1 | 事件是配置数据：content/events.json（id、ppm、条件 when：minDay / maxDay / minRep / maxRep / tech / dates、效果 effects、标题和说明，文案可用 {tag} {series}）。纯函数 game/events.ts：eligible、rollEvent（按 ppm × 科技倍数加权掷一次，最多一件）、resolve（随机标签 / 系列定下来）、dayEffects、tagMindMult | 第二阶段 |
 | FR-EVT-2 | 迁移 23 day_events（owner、营业日、事件、抽中结果）。柜台开门（当天第一次定客人数）时 startDayEvents：deps.events 开着才掷（线上开，测试默认关）；多来的客人加进当天人数、按顺序强制类型；特殊客人插入后 float × floatMult；送的卡包 insertSealed(source = store)；写 day_event / event_gift 事件。卖卡心理价位乘 tagMindMult；电话批发报价乘 wholesaleMult | 第二阶段 |
-| FR-EVT-3 |  返回 events（id、标题、说明）；前端原版式柜台顶部横幅、场景版窗口上方纸条。管理接口 reload-content 同时重新读事件表 | 第二阶段 |
+| FR-EVT-3 | `GET /api/counter` 返回 events（id、标题、说明）；前端原版式柜台顶部横幅、场景版窗口上方纸条。管理接口 reload-content 同时重新读事件表 | 第二阶段 |
 
 ### 4.11 后续阶段（只列范围，开工前再细化）
 

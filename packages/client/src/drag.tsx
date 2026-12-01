@@ -106,7 +106,7 @@ let topZ = 20;
  * 道具浮窗（卡册、新手手册……）：一个页面可以同时开好几个。拖着标题栏移到屏幕任意位置；
  * 每个浮窗的位置按 id 分别记在本机，下次打开还在原处。第一次打开时水平居中，按 cascade 错开一点。
  */
-export function FloatWindow({ id, title, onClose, children, dropZone, className = '', cascade = 0 }: {
+export function FloatWindow({ id, title, onClose, children, dropZone, className = '', cascade = 0, initial }: {
   /** 记位置用，每个浮窗一个（比如每本卡册一个） */
   id: string;
   title: ReactNode;
@@ -116,12 +116,19 @@ export function FloatWindow({ id, title, onClose, children, dropZone, className 
   className?: string;
   /** 第一次打开时往右下错开几格（同时开好几个时不完全叠在一起） */
   cascade?: number;
+  /** 第一次打开放在哪（屏幕像素）；不给就水平居中 */
+  initial?: () => { x: number; y: number };
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const posKey = `kanu.float.${id}`;
   const [z, setZ] = useState(() => ++topZ);
   const front = () => { if (z !== topZ) setZ(++topZ); };
-  const [pos, setPos] = useState(() => readPos(posKey) ?? { x: -1 - cascade, y: 64 + cascade * 28 });
+  const [pos, setPos] = useState(() => {
+    const saved = readPos(posKey);
+    if (saved) return saved;
+    if (initial) { const p = initial(); return { x: p.x + cascade * 20, y: p.y + cascade * 28 }; }
+    return { x: -1 - cascade, y: 64 + cascade * 28 };
+  });
   const grab = useRef<{ dx: number; dy: number; id: number } | null>(null);
 
   const clamp = useCallback((x: number, y: number) => {

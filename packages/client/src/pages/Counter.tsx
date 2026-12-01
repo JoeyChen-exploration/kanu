@@ -1,8 +1,8 @@
 // 柜台页（FR-CTR-1～5）：顾客一位一位进门（学深空当铺）。只看得到眼前这一位，处理完下一位才进来，
 // 不知道下一位是谁、今天还剩几位。挑卡（或卡包）→ 开价 / 接受还价 / 快速出售 / 请走。都接待完就能打烊。
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { COUNTER, CUSTOMER, type CustomerType } from '@kanu/shared/balance';
-import type { CardAppraisalResponse, CardView, InspectionView, CounterBinderPageResponse, CounterResponse, CustomerView, EligibleCardsResponse, EndDayResponse, MeResponse, OfferResponse, ReceiveResponse, DealerBuyResponse, PatrolResolveResponse, PatrolView, ReportResponse } from '@kanu/shared/types';
+import type { CardAppraisalResponse, CardView, InspectionView, CounterBinderPageResponse, CounterResponse, CustomerView, FactionsResponse, RegistryResponse, ShowcaseResponse, EligibleCardsResponse, EndDayResponse, MeResponse, OfferResponse, ReceiveResponse, DealerBuyResponse, PatrolResolveResponse, PatrolView, ReportResponse } from '@kanu/shared/types';
 import { api, newIdempotencyKey } from '../api.ts';
 import { Card, fmt } from '../Card.tsx';
 import { ART, ArtImg, CustomerAvatar, PackArt } from '../art.tsx';
@@ -10,6 +10,7 @@ import { DragGhost, FloatWindow, useDrag } from '../drag.tsx';
 import { inspectionText } from '../appraisalText.ts';
 import { FakeGuide, LoupeLens } from '../Loupe.tsx';
 import { PHONE_ZONE, dropOnPhone } from '../Phone.tsx';
+import { BOXES, COUNTER_ZONE, DESK, SLOTS, SceneFrame, pct, slotRect, type PropId, type PropSpec } from '../scene/SceneFrame.tsx';
 
 export const AVATAR: Record<string, string> = {
   resident: '🧑‍🔧', student: '🧒', tourist: '🧳', collector: '🧐', nostalgic: '👴',
@@ -19,7 +20,49 @@ const STATUS: Record<string, string> = { sold: '成交', left: '走了', dismiss
 /** 开价时每次加减多少，玩家自己选 */
 const STEPS = [1, 10, 100, 1000];
 
-export function Counter({ onChange, onGo }: { onChange: (patch: Partial<MeResponse>) => void; onGo?: (tab: string) => void }) {
+/** 场景版柜台（横屏）要用的、柜台页这一层的东西：传给 Deal，它自己画整个场景 */
+interface SceneCtx {
+  credits: number;
+  toast: string;
+  /** 不归 Deal 管的道具（翻牌、纸条、登记表、电话、手册） */
+  props: Partial<Record<PropId, PropSpec>>;
+  showcaseLevel: number;
+  /** 卡拖到电话上：先把电话打开，再交给它（送评） */
+  dropOnPhone: (card: CardView) => void;
+  /** 卡拖到失窃登记表上（黑市盟友） */
+  onRegistry: (card: CardView) => void;
+  /** 叠在场景上的东西（登记表确认、打烊确认） */
+  overlay: ReactNode;
+}
+
+/** 场景版要的额外信息：派系（纸条、登记表）、珍藏柜等级、电话买了没有 */
+interface SceneInfo { vendetta: string | null; registryLeft: number | null; showcaseLevel: number }
+
+/**
+ * 场景放得下吗：主画面里能放下至少 560 px 宽的 16:9 场景就用 2.5D 场景（2026-12-01 接入），
+ * 方屏、竖屏、画中画还是原来的版式。返回场景的宽（px），放不下是 null。
+ */
+function useSceneFit(ref: RefObject<HTMLElement | null>) {
+  const [w, setW] = useState<number | null>(null);
+  useEffect(() => {
+    const host = ref.current?.parentElement;
+    if (!host) return;
+    const measure = () => {
+      const cs = getComputedStyle(host);
+      const iw = host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const ih = host.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const w = Math.min(iw, ih * 16 / 9);
+      setW(w >= 560 ? Math.floor(w) : null);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(host);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
+
+export function Counter({ credits, onPhone, onChange, onGo }: { credits: number; onPhone: () => void; onChange: (patch: Partial<MeResponse>) => void; onGo?: (tab: string) => void }) {
   const [data, setData] = useState<CounterResponse | null>(null);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,14 +73,33 @@ export function Counter({ onChange, onGo }: { onChange: (patch: Partial<MeRespon
   const [table, setTable] = useState<Item[]>([]);
   /** 假卡识别手册（道具浮窗）开着没有 */
   const [guide, setGuide] = useState(false);
+  const pageRef = useRef<HTMLElement>(null);
+  const sceneW = useSceneFit(pageRef);
+  const [info, setInfo] = useState<SceneInfo>({ vendetta: null, registryLeft: null, showcaseLevel: 0 });
+  /** 拖到登记表上等确认的卡；打烊等确认 */
+  const [registryCard, setRegistryCard] = useState<CardView | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
 
   const load = () => api<CounterResponse>('/counter').then(setData).catch((e: Error) => setErr(e.message));
-  useEffect(() => { void load(); }, []);
+  const loadInfo = () => Promise.all([api<FactionsResponse>('/factions'), api<ShowcaseResponse>('/showcase')])
+    .then(([f, s]) => setInfo({ vendetta: f.vendetta?.stage ?? null, registryLeft: f.registryLeft, showcaseLevel: s.status.level }))
+    .catch(() => {});
+  useEffect(() => { void load(); void loadInfo(); }, []);
 
   /** 一位顾客的结果出来后：显示一句结果，下一位进门 */
   const afterResult = (text: string) => {
     setMsg(text);
     void load();
+    void loadInfo();
+  };
+
+  const checkRegistry = async (card: CardView) => {
+    setRegistryCard(null);
+    try {
+      const r = await api<RegistryResponse>('/factions/registry', { method: 'POST', body: { cardId: card.id }, idempotencyKey: newIdempotencyKey() });
+      setInfo((i) => ({ ...i, registryLeft: r.registryLeft }));
+      setMsg(r.onRegistry ? `「${card.name}」在失窃登记表上：是赃物，小心便衣和巡查` : `「${card.name}」不在失窃登记表上`);
+    } catch (e) { setMsg((e as Error).message); }
   };
 
   const endDay = async () => {
@@ -71,11 +133,75 @@ export function Counter({ onChange, onGo }: { onChange: (patch: Partial<MeRespon
     }
   };
 
-  if (!data) return <section className="page"><p className="hint">开门中…</p>{err && <p className="error">{err}</p>}</section>;
+  if (!data) return <section className="page" ref={pageRef}><p className="hint">开门中…</p>{err && <p className="error">{err}</p>}</section>;
+
+  // ---------------- 场景版（横屏）：2.5D 柜台，功能入口都是场景里的实物 ----------------
+  if (sceneW) {
+    const done = data.done && !data.arrears && !data.patrol;
+    const baseProps: Partial<Record<PropId, PropSpec>> = {
+      sign: {
+        show: true, text: done ? '打烊' : '营业中', extraClass: done ? 'closed' : '',
+        onClick: () => (done ? setConfirmClose(true) : setMsg(data.patrol ? '先处理巡查' : data.arrears ? '先去店铺页处理摊位费' : '还有客人在等，接待完才能打烊')),
+      },
+      note: { show: !!info.vendetta, onClick: () => onGo?.('shop') },
+      clipboard: info.registryLeft !== null ? { show: true, drop: 'registry', dropLabel: `查登记表（还剩 ${info.registryLeft} 次）`, onClick: () => setMsg(`失窃登记表：把卡拖上来查，这周还能查 ${info.registryLeft} 次`) } : { show: false },
+      phone: { show: true, drop: PHONE_ZONE, dropLabel: '送评', onClick: onPhone },
+      manual: { show: true, onClick: () => setGuide(!guide) },
+      binder: { show: true },
+      cabinet: { show: info.showcaseLevel > 0 },
+      magnifier: { show: true },
+    };
+    const overlay = (
+      <>
+        {registryCard && (
+          <div className="sc-confirm" style={{ right: '8%', top: '30%' }}>
+            <span>查「{registryCard.name}」在不在失窃登记表上？用掉 1 次</span>
+            <button type="button" className="sc-btn" onClick={() => void checkRegistry(registryCard)}>查</button>
+            <button type="button" className="sc-btn ghost" onClick={() => setRegistryCard(null)}>算了</button>
+          </div>
+        )}
+        {confirmClose && (
+          <div className="sc-confirm" style={{ left: '28%', top: '24%' }}>
+            <span>今天的客人都走了。打烊，进入第 {data.day + 1} 天？</span>
+            <button type="button" className="sc-btn" disabled={busy} onClick={() => { setConfirmClose(false); void endDay(); }}>{busy ? '打烊中…' : '打烊'}</button>
+            <button type="button" className="sc-btn ghost" onClick={() => setConfirmClose(false)}>再等等</button>
+          </div>
+        )}
+      </>
+    );
+    const ctx: SceneCtx = {
+      credits, toast: err || msg, props: baseProps, showcaseLevel: info.showcaseLevel, overlay,
+      dropOnPhone: (card) => { onPhone(); window.setTimeout(() => dropOnPhone(card), 120); },
+      onRegistry: setRegistryCard,
+    };
+    const c = data.current;
+    const wrap = (node: ReactNode) => (
+      <section className="page counter-page counter-scene" ref={pageRef}>
+        <div className="sc-fit" style={{ width: sceneW }}>{node}</div>
+        {guide && <FakeGuide onClose={() => setGuide(false)} />}
+      </section>
+    );
+    if (c && c.type !== 'courier' && c.type !== 'dealer') {
+      return wrap(<Deal key={c.id} customer={c} onChange={onChange} onDone={afterResult} onUpdate={(x) => setData({ ...data, current: x })}
+        openBinders={openBinders} setOpenBinders={setOpenBinders} table={table} setTable={setTable} guide={guide} setGuide={setGuide} scene={ctx} />);
+    }
+    // 送货员、卡贩、巡查、欠租、打烊：客人站在窗口里，原来的操作界面放进右边平板
+    const panel = data.patrol
+      ? <Patrol key={data.patrol.id} patrol={data.patrol} onChange={onChange} onDone={(t) => { setMsg(t); void load(); void loadInfo(); }} />
+      : c?.type === 'courier' ? <Delivery key={c.id} customer={c} onChange={onChange} onDone={afterResult} />
+        : c?.type === 'dealer' ? <DealerDeal key={c.id} customer={c} onChange={onChange} onDone={afterResult} onUpdate={(x) => setData({ ...data, current: x })} />
+          : data.arrears
+            ? <div className="closing rent-arrears"><p><b>交不起摊位费</b>：第 {data.arrears.week} 周 {fmt(data.arrears.amount)} 信用点。柜台先关门，交上之前不能进入下一天。</p><button className="primary" onClick={() => onGo?.('shop')}>去店铺页处理</button></div>
+            : <div className="closing"><p>今天的客人都走了。点窗口左上角的木牌，或者按下面的按钮打烊。</p><button className="primary" disabled={busy} onClick={endDay}>{busy ? '打烊中…' : `打烊，进入第 ${data.day + 1} 天`}</button></div>;
+    return wrap(
+      <SceneFrame credits={credits} customer={c ? <WindowCustomer c={c} /> : null} props={baseProps} dragging={false} dragZone={null} toast={err || msg}
+        overlay={<>{overlay}<div className="sc-price-panel sc-tablet sc-panel-wide"><i className="sc-tablet-cam" /><div className="sc-tablet-screen">{panel}</div></div></>} />,
+    );
+  }
 
   // 整个柜台页是"拿回来"的区域：台面上的东西拖到台面外面任何地方都算拿回来
   return (
-    <section className="page counter-page" data-drop="back">
+    <section className="page counter-page" data-drop="back" ref={pageRef}>
       <h2>柜台 · 第 {data.day} 天 <small>已接待 {data.served.length} 位</small></h2>
       {msg && <p className="deal-msg">{msg}</p>}
 
@@ -339,6 +465,21 @@ function Patrol({ patrol, onChange, onDone }: { patrol: PatrolView; onChange: (p
   );
 }
 
+/** 场景版：窗口里的客人（头像大大的、轻微呼吸，底部被窗台挡住）和台词气泡 */
+function WindowCustomer({ c }: { c: CustomerView }) {
+  const normal = c.type !== 'courier' && c.type !== 'dealer';
+  return (
+    <>
+      <div className="sc-visitor"><CustomerAvatar type={c.type} id={c.id} emoji={AVATAR[c.type] ?? '🙂'} className="sc-visitor-avatar" /></div>
+      <div className="sc-visitor-bubble">
+        <b>{c.typeName}</b> {normal || c.type === 'dealer' ? <Patience c={c} /> : null}
+        <p>{c.line}</p>
+        {normal && <small>想要：{c.demand.text} · 预算约 {fmt(c.budgetLow)}–{fmt(c.budgetHigh)}</small>}
+      </div>
+    </>
+  );
+}
+
 function Patience({ c }: { c: CustomerView }) {
   return <span className="patience" aria-label={`耐心 ${c.patience}/${c.maxPatience}`}>{'●'.repeat(c.patience)}{'○'.repeat(Math.max(0, c.maxPatience - c.patience))}</span>;
 }
@@ -475,7 +616,7 @@ function PriceGuide({ type, typeName, quick, price }: { type: string; typeName: 
 /** 放大镜在一张卡上停多久算查验（毫秒，界面手感，不是游戏数值） */
 const LOUPE_DWELL_MS = 300;
 
-function Deal({ customer, onChange, onDone, onUpdate, openBinders, setOpenBinders, table, setTable, guide, setGuide }: {
+function Deal({ customer, onChange, onDone, onUpdate, openBinders, setOpenBinders, table, setTable, guide, setGuide, scene }: {
   customer: CustomerView;
   onChange: (patch: Partial<MeResponse>) => void;
   onDone: (text: string) => void;
@@ -489,8 +630,14 @@ function Deal({ customer, onChange, onDone, onUpdate, openBinders, setOpenBinder
   /** 假卡识别手册开着没有（放在上一层，换客人时不关） */
   guide: boolean;
   setGuide: (v: boolean) => void;
+  /** 横屏场景版（2026-12-01）；不传就是原来的版式 */
+  scene?: SceneCtx;
 }) {
   const [stock, setStock] = useState<EligibleCardsResponse | null>(null);
+  /** 场景版：每样东西的开价（默认市场价 / 快卖价）、哪个来源浮窗开着、桌上的散卡 */
+  const [prices, setPrices] = useState<Record<string, number>>({});
+  const [sources, setSources] = useState<'binders' | 'packs' | null>(null);
+  const [desk, setDesk] = useState<CounterBinderPageResponse['cards']>([]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [price, setPrice] = useState('');
   const [step, setStep] = useState(10);
@@ -502,6 +649,13 @@ function Deal({ customer, onChange, onDone, onUpdate, openBinders, setOpenBinder
   useEffect(() => {
     api<EligibleCardsResponse>(`/counter/${customer.id}/cards`).then(setStock).catch((e: Error) => setNote(e.message));
   }, [customer.id]);
+  // 场景版：桌上的散卡摆在左边台面（符合这位客人的排前面），能直接拖到柜台上
+  useEffect(() => {
+    if (!scene || !stock || stock.loose.count === 0) { setDesk([]); return; }
+    api<CounterBinderPageResponse>(`/counter/${customer.id}/binder/0?page=1&matchFirst=1`)
+      .then((r) => { setDesk(r.cards.slice(0, DESK.length)); for (const c of r.cards) seen.current.set(c.card.id, c.card); })
+      .catch(() => {});
+  }, [customer.id, stock, !!scene]);
 
   // 这位客人要不要台面上的每一样：按服务器给的"符合的卡 / 卡包"对一遍，顺便换成这位客人的快卖价
   const wanted = new Map<string, number>();
@@ -531,7 +685,8 @@ function Deal({ customer, onChange, onDone, onUpdate, openBinders, setOpenBinder
   // 拖到台面 = 放上去；台面上的拖到别处（卡册浮窗、货源、页面空白处）= 拿回来；拖到电话的评级社上 = 准备送评
   const onCounterZone = (zone: string) => zone === 'counter' || table.some((t) => t.kind === 'card' && zone === `card-${t.id}`);
   const { drag, bind } = useDrag<Dragging>(({ item, from }, zone) => {
-    if (zone === PHONE_ZONE) { if (item.kind === 'card') dropOnPhone(item.card); return; }
+    if (zone === PHONE_ZONE) { if (item.kind === 'card') (scene ? scene.dropOnPhone : dropOnPhone)(item.card); return; }
+    if (zone === 'registry') { if (item.kind === 'card' && scene) scene.onRegistry(item.card); return; }
     if (onCounterZone(zone) && from === 'source') place(item);
     else if (!onCounterZone(zone) && from === 'table') takeBack(item);
   });
@@ -619,6 +774,179 @@ function Deal({ customer, onChange, onDone, onUpdate, openBinders, setOpenBinder
     setOpenBinders((xs) => (xs.some((x) => x.id === id) ? xs.filter((x) => x.id !== id) : [...xs, { id, name }]));
   const isOpen = (id: number | 'showcase') => openBinders.some((b) => b.id === id);
   const draggingKey = drag ? keyOf(drag.item.item) : null;
+
+  // ---------------- 场景版：卡拖到柜台卡位上，右边平板讲价；卡册、珍藏柜、纸箱、放大镜、电话都是场景里的实物 ----------------
+  if (scene) {
+    const priceOf = (it: Item) => prices[keyOf(it)] ?? (it.kind === 'card' ? it.price : wanted.get(keyOf(it)) ?? it.quickPrice);
+    const setP = (it: Item, v: number) => setPrices((p) => ({ ...p, [keyOf(it)]: Math.max(1, Math.round(v)) }));
+    const wantedOnTable = table.filter((it) => wanted.has(keyOf(it)));
+    const bumpAll = (f: (v: number, it: Item) => number) => setPrices((p) => ({ ...p, ...Object.fromEntries(wantedOnTable.map((it) => [keyOf(it), Math.max(1, Math.round(f(priceOf(it), it)))])) }));
+    const fromTable = drag?.item.from === 'table';
+    const deskCards = desk.filter((d) => !table.some((t) => t.kind === 'card' && t.id === d.card.id));
+    const isCardDrag = !!drag && drag.item.item.kind === 'card';
+    const tablet = (
+      <div className="sc-price-panel sc-tablet">
+        <i className="sc-tablet-cam" />
+        <div className="sc-tablet-screen">
+          <header><b>开价单</b><Patience c={customer} /></header>
+          {table.length === 0
+            ? <p className="sc-tablet-hint">{empty ? '你手上没有他要的东西。' : customer.demand.kind === 'pack' ? '点左边的纸箱拿卡包，拖到柜台上。' : '点架子上的卡册（或者珍藏柜）找卡，拖到柜台上。桌上的散卡也能直接拖。'}</p>
+            : (
+              <ul>
+                {table.map((it) => {
+                  const k = keyOf(it), ok = wanted.has(k), p = priceOf(it), q = wanted.get(k) ?? 0;
+                  return (
+                    <li key={k} className={`${selected && keyOf(selected) === k ? 'on' : ''}${ok ? '' : ' unwanted'}`} onClick={() => select(it)}>
+                      <span className="sc-row-thumb"><ItemArt item={it} /></span>
+                      <div className="sc-row-info"><span>{it.name}</span><small>{ok ? (it.kind === 'card' ? `市场价 ${fmt(it.price)} · 快卖 ${fmt(q)}` : `快卖 ${fmt(q)}`) : '这位不要'}</small></div>
+                      {ok && (
+                        <div className="sc-stepper" onClick={(e) => e.stopPropagation()}>
+                          <button type="button" onClick={() => setP(it, p - step)} aria-label="减价">−</button>
+                          <b className={p <= q ? 'safe' : it.kind === 'card' && p > it.price * 1.3 ? 'high' : ''}>{fmt(p)}</b>
+                          <button type="button" onClick={() => setP(it, p + step)} aria-label="加价">+</button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          {wantedOnTable.length > 0 && (
+            <>
+              <div className="sc-all">
+                <span>整体</span>
+                <button type="button" onClick={() => bumpAll((v) => v - step)}>−{fmt(step)}</button>
+                <button type="button" onClick={() => bumpAll((v) => v + step)}>+{fmt(step)}</button>
+                <button type="button" onClick={() => bumpAll((v) => v * 0.9)}>−10%</button>
+                <button type="button" onClick={() => bumpAll((v) => v * 1.1)}>+10%</button>
+                <button type="button" onClick={() => bumpAll((_, it) => (it.kind === 'card' ? it.price : wanted.get(keyOf(it)) ?? it.quickPrice))}>按市场价</button>
+              </div>
+              <div className="sc-steps"><span>每次</span>{STEPS.map((s) => <button key={s} type="button" className={s === step ? 'on' : ''} onClick={() => setStep(s)}>{fmt(s)}</button>)}</div>
+            </>
+          )}
+          {selected && <PriceGuide type={customer.type} typeName={customer.typeName} quick={selectedQuick} price={priceOf(selected)} />}
+          {customer.counterPrice !== null && <p className="sc-counter-offer">客人还价 <b>{fmt(customer.counterPrice)}</b></p>}
+          <div className="sc-actions">
+            {selected && <button type="button" className="sc-btn" disabled={busy} onClick={() => send('offer', priceOf(selected))}>开价 {fmt(priceOf(selected))}</button>}
+            {selected && customer.counterPrice !== null && <button type="button" className="sc-btn" disabled={busy} onClick={() => send('offer', customer.counterPrice!)}>接受还价</button>}
+            {selected && <button type="button" className="sc-btn ghost" disabled={busy} onClick={() => send('quick')}>快速出售 {fmt(selectedQuick)}</button>}
+            <button type="button" className="sc-btn ghost" disabled={busy} onClick={dismiss}>请他离开</button>
+          </div>
+          {table.length > 1 && <p className="sc-tablet-hint">客人一次只买一张：点一行选中它再开价。</p>}
+        </div>
+      </div>
+    );
+    /** 场景里的浮窗第一次打开放在场景左边，别盖住柜台 */
+    const sceneLeft = () => { const r = document.querySelector('.sc-live')?.getBoundingClientRect(); return { x: Math.round((r?.left ?? 0) + 8), y: Math.round((r?.top ?? 0) + 40) }; };
+    const deskPos = (i: number) => ({ left: `${DESK[i]!.x}%`, top: `${DESK[i]!.y}%`, '--r': `${DESK[i]!.r}deg` } as CSSProperties);
+    return (
+      <>
+        <SceneFrame credits={scene.credits} customer={<WindowCustomer c={customer} />} toast={note || scene.toast}
+          dragging={!!drag} dragZone={drag?.zone ?? null}
+          props={{
+            ...scene.props,
+            magnifier: { show: true, handlers: loupe.bind('loupe'), extraClass: loupe.drag ? 'in-hand' : '' },
+            binder: { show: true, onClick: () => setSources(sources === 'binders' ? null : 'binders'), drop: fromTable ? 'take-binder' : undefined, dropLabel: '拿回来' },
+            cabinet: { show: scene.showcaseLevel > 0, onClick: () => open('showcase', '珍藏柜'), drop: fromTable ? 'take-cabinet' : undefined, dropLabel: '拿回来' },
+            phone: { ...scene.props.phone!, drop: isCardDrag ? PHONE_ZONE : undefined },
+            clipboard: scene.props.clipboard?.show ? { ...scene.props.clipboard, drop: isCardDrag ? 'registry' : undefined } : { show: false },
+          }}
+          overlay={<>{scene.overlay}{tablet}</>}>
+          {/* 柜台交易区：拖卡时柜台卡位亮黄格子 */}
+          <div className={`sc-counter-drop${fromSource ? ' lit' : ''}${drag?.zone === 'counter' ? ' over' : ''}`} style={pct(COUNTER_ZONE)} data-drop="counter" />
+          {fromSource && Array.from({ length: SLOTS }, (_, i) => i >= table.length && (
+            <div key={`s${i}`} className={`sc-slot${drag?.zone === 'counter' && i === table.length ? ' over' : ''}`} style={pct(slotRect(i))} />
+          ))}
+          {table.map((it, i) => {
+            const k = keyOf(it), ok = wanted.has(k);
+            const hover = loupe.drag && it.kind === 'card' && loupe.drag.zone === `card-${it.id}`;
+            return (
+              <button key={k} type="button" style={pct(slotRect(i))}
+                className={`sc-table-item${selected && keyOf(selected) === k ? ' on' : ''}${ok ? '' : ' unwanted'}${draggingKey === k ? ' dragging' : ''}${hover ? ' loupe-over' : ''}`}
+                onClick={() => select(it)} {...bind({ item: it, from: 'table' })} data-drop={it.kind === 'card' ? `card-${it.id}` : 'counter'}>
+                <ItemArt item={it} />
+                <span className="sc-tag">{ok ? fmt(priceOf(it)) : '不要'}</span>
+                {it.kind === 'card' && looks[it.id] && <span className="sc-look" title={inspectionText(looks[it.id]!)}>🔍</span>}
+              </button>
+            );
+          })}
+          {/* 左边台面：桌上的散卡（真卡面），符合的能直接拖到柜台上；拖着台面上的东西时这里亮"拿回来" */}
+          {fromTable && <div className="sc-slot sc-slot-desk" style={pct({ x: 14, y: 77, w: 22, h: 12 })} data-drop="take-desk"><span>拿回来</span></div>}
+          {deskCards.map(({ card, match, quickPrice }, i) => (match
+            ? (
+              <button key={card.id} type="button" className={`sc-desk-card${draggingKey === `card-${card.id}` ? ' dragging' : ''}`} style={deskPos(i)}
+                onClick={() => place(cardItem(card, quickPrice ?? 0))} {...sourceBind(cardItem(card, quickPrice ?? 0))} data-drop={`card-${card.id}`} title="拖到柜台上">
+                <Card card={card} small />
+              </button>
+            )
+            : <div key={card.id} className="sc-desk-card dim" style={deskPos(i)} title="这位客人不要"><Card card={card} small /></div>))}
+          {/* 左边纸箱：没拆的卡包 */}
+          {(stock?.packs.length ?? 0) > 0 && (
+            <button type="button" className="sc-boxes" style={pct(BOXES)} onClick={() => setSources(sources === 'packs' ? null : 'packs')} title="没拆的卡包">
+              <span>卡包 × {stock!.packs.length}</span>
+            </button>
+          )}
+        </SceneFrame>
+        {sources === 'binders' && (
+          <FloatWindow id="scene-sources" initial={sceneLeft} className="float-binder" title="翻卡册找卡" onClose={() => setSources(null)}>
+            {customer.demand.kind !== 'card' ? <p className="hint">这位要的是卡包，去左边纸箱里拿。</p> : (
+              <div className="binder-list">
+                {stock?.binders.map((b) => (
+                  <SourceButton key={b.id} cover={b.name.slice(0, 2)} coverClass={`binder-${b.kind}`} name={b.name} sub={`${b.used} / ${b.slots} 张`}
+                    matchCount={b.matchCount} on={isOpen(b.id)} onClick={() => { open(b.id, b.name); setSources(null); }} />
+                ))}
+                {(stock?.loose.count ?? 0) > 0 && (
+                  <SourceButton cover="桌面" coverClass="binder-loose" name="桌面散放" sub={`${stock!.loose.count} 张`} matchCount={stock!.loose.matchCount} on={isOpen(0)} onClick={() => { open(0, '桌面散放'); setSources(null); }} />
+                )}
+              </div>
+            )}
+          </FloatWindow>
+        )}
+        {sources === 'packs' && stock && (
+          <FloatWindow id="scene-packs" initial={sceneLeft} className="float-binder" title="没拆的卡包" onClose={() => setSources(null)}>
+            <p className="hint">拖到柜台上</p>
+            <div className="grid">
+              {stock.packs.map((p) => {
+                const item: Item = { kind: 'pack', id: p.id, name: p.name, price: p.quickPrice, quickPrice: p.quickPrice, packKind: p.kind, seriesId: p.seriesId };
+                return (
+                  <button key={`p${p.id}`} className={draggingKey === keyOf(item) ? 'cell draggable dragging' : 'cell draggable'} onClick={() => place(item)} {...sourceBind(item)}>
+                    <ItemArt item={item} />
+                    <span className="cell-price">快卖 {fmt(p.quickPrice)}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </FloatWindow>
+        )}
+        {openBinders.map((b, i) => (
+          <FloatWindow key={String(b.id)} id={`scene-binder-${b.id}`} initial={sceneLeft} cascade={i} className="float-binder" title={b.name}
+            onClose={() => setOpenBinders((xs) => xs.filter((x) => x.id !== b.id))}>
+            <BinderPicker customerId={customer.id} binder={b} onPick={place} bind={sourceBind}
+              draggingId={drag?.item.item.kind === 'card' ? drag.item.item.id : null}
+              onTable={new Set(table.filter((t) => t.kind === 'card').map((t) => t.id))}
+              onCards={(cs) => { for (const c of cs) seen.current.set(c.id, c); }} />
+          </FloatWindow>
+        ))}
+        {loupe.drag && lensRect && lensCard && <LoupeLens x={loupe.drag.x} y={loupe.drag.y} rect={lensRect} card={lensCard} inspection={looks[lensCard.id] ?? null} />}
+        {loupe.drag && (
+          <DragGhost x={loupe.drag.x} y={loupe.drag.y}>
+            <span className="loupe-ghost" aria-hidden>🔍</span>
+            {!lensCard && <span className="ghost-hint">拿到要查验的卡上停一下</span>}
+          </DragGhost>
+        )}
+        {drag && (
+          <DragGhost x={drag.x} y={drag.y}>
+            <ItemArt item={drag.item.item} />
+            <span className="ghost-hint">
+              {drag.zone && onCounterZone(drag.zone) ? (drag.item.from === 'source' ? '松手放到柜台上' : '拖出柜台拿回来')
+                : drag.zone === PHONE_ZONE ? '松手送评' : drag.zone === 'registry' ? '松手查登记表'
+                  : drag.item.from === 'table' ? '松手拿回来' : '拖到柜台上'}
+            </span>
+          </DragGhost>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="visitor">

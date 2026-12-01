@@ -23,7 +23,8 @@
     "art:build": "node scripts/art/build.mjs",
     "art:import": "node scripts/art/import.mjs",
     "art:props": "node scripts/art/props.mjs",
-    "shots:counter": "node scripts/shots-counter.cjs"
+    "shots:counter": "node scripts/shots-counter.cjs",
+    "shots:counter-live": "node scripts/shots-counter-live.cjs"
   },
   "devDependencies": {
     "@fontsource/unbounded": "^5.3.0",

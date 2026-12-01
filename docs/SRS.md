@@ -211,6 +211,7 @@ kanu/
 | FR-CTR-10 | 便衣（DESIGN 6，2026-11-26）：每位普通客人有 POLICE.undercoverPpm 概率是便衣，伪装成那一类客人（customers.undercover 隐藏，绝不发给玩家），开口有 tellPpm 概率说露破绽的台词。赃卡卖给便衣：卡没收、不给钱、罚款 max(fineMin, 市场价 × fineMult)（最多罚到 0）、信誉 −bustRepLoss，offer 返回 outcome = busted；卖别的卡照常 | 第二阶段 |
 | FR-CTR-11 | 举报卡贩（`POST /api/counter/:id/report`，幂等）：他台面上的货里有赃物就对了（奖金 = 赃卡市场价合计 × reportBonusPct，信誉 +reportRepGain，赃卡没收），没有就是错举（信誉 −falseReportRepLoss）；举报完他都会走 | 第二阶段 |
 | FR-CTR-12 | 治安巡查（DESIGN 8.3）：每次打烊都掷一次（POLICE.patrolPpm，不管有没有赃卡，免得泄露），库存和珍藏柜里每张赃卡 detectPpm 被查出（抵押、送评、卡贩台面上的不查）。查出就建 patrols 记录，柜台不放客人进门，玩家 `POST /api/patrol/:id/resolve { choice }`（幂等）：surrender 没收、信誉 −surrenderRepLoss；bribe 付市场价合计 × bribePct、卡留下。迁移 19。藏匿室见 FR-TECH-6，隐藏的治安关系见 FR-FAC-1 | 第二阶段 |
+| FR-CTR-13 | 柜台场景版（2026-12-01，美术 2026-11-27 定稿的 2.5D 分层）：主画面放得下至少 560 px 宽的 16:9 场景时，柜台页换成场景（scene/SceneFrame.tsx + live.css），放不下（方屏、竖屏、画中画、任务栏展开的手机横屏）还是原来的版式。功能入口都是场景里的实物：卡册 / 珍藏柜打开卡册浮窗（默认开在场景左边），左边纸箱是没拆的卡包，左边台面摆桌上的散卡，营业翻牌点了确认打烊，座机打开电话、卡拖上去送评，放大镜拖到卡上查验，手册打开假卡识别手册，黑市盟友的登记表夹板（拖卡上去确认后查），黑市追杀时窗框塞纸条（点了去店铺页）。卡拖到柜台 COUNTER.tableSlots 个卡位上，拖动时所有能放的地方亮黄色格子；右边讲价平板：每样单独加减、整体加减 / ±10% / 按市场价，客人一次只买一张（点一行选中再开价 / 接受还价 / 快速出售），调用原来的 offer / quick 接口。送货员、卡贩、巡查、欠租、打烊时原来的界面放进平板。信用点在左上角铁皮牌 | 第二阶段 |
 | FR-CTR-8 | 大藏家（DESIGN 8.1）：珍藏柜展示分 ≥ GRAND_COLLECTOR.minScore 时，每位进门的顾客有 min(maxPpm, 展示分 × ppmPerPoint) 的几率换成大藏家；只要 UR 以上，价格系数 2.8（富人 2 倍），耐心 2，识假很强 | MVP |
 
 ### 4.6 房租、破产、买店（RENT）

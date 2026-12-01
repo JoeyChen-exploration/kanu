@@ -1,0 +1,73 @@
+/* 正式柜台页的场景版（2026-12-01）。共用 scene.css 的分层、道具、灯光、平板；这里是接进游戏以后多出来的部分。
+   场景是一个容器（cqw = 场景宽度的 1%），字号、头像都按场景大小缩放。 */
+.counter-scene { display: flex; justify-content: center; align-items: flex-start; padding: 0; min-height: 0; }
+.sc-fit { flex: none; }
+.sc-live { width: 100%; container-type: inline-size; border-radius: 10px; }
+
+/* ---- 窗口里的客人：头像大大的、轻微呼吸，底部被窗台挡住；台词气泡在右上 ---- */
+.sc-visitor { position: absolute; left: 30%; bottom: -6%; width: 40%; height: 88%; display: grid; place-items: end center; transform-origin: 50% 100%; animation: sc-breathe-live 4.2s ease-in-out infinite; }
+@keyframes sc-breathe-live { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.012, 1.025); } }
+.sc-visitor-avatar { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; font-size: 13cqw; line-height: 1; display: grid; place-items: end center;
+  filter: drop-shadow(-6px 0 14px #5ff0ff55) drop-shadow(6px 0 14px #ff6ad555) brightness(0.92); }
+.sc-visitor-bubble { position: absolute; left: 60%; top: 5%; max-width: 38%; padding: 0.6cqw 0.9cqw; border-radius: 0.8cqw; background: #f3ead6; color: #2a2218; font-size: 1.05cqw; line-height: 1.45; box-shadow: 0 0.3cqw 0 #b8a988, 0 0.8cqw 1.6cqw #0009; }
+.sc-visitor-bubble p { margin: 0.2cqw 0; }
+.sc-visitor-bubble small { color: #6b5a3e; display: block; }
+.sc-visitor-bubble .patience { color: #c2410c; letter-spacing: 1px; }
+
+/* ---- 拖卡时能放的地方亮黄色：道具黄框、柜台卡位、左边台面 ---- */
+.sc-prop.drop-lit { outline: 2px dashed #ffcf7acc; outline-offset: 2px; border-radius: 8px; background: #ffcf7a1a; animation: sc-slot-pulse 1.1s ease-in-out infinite; }
+.sc-prop.drop-over { outline-style: solid; outline-color: #ffd98a; background: #ffcf7a40; filter: drop-shadow(0 0 10px #ffcf7a); animation: none; }
+.sc-drop-label { position: absolute; left: 50%; bottom: -1.9cqw; transform: translateX(-50%); padding: 0.1cqw 0.6cqw; border-radius: 0.4cqw; background: #000c; color: #ffe2a8; font: 700 0.95cqw "Noto Sans SC", sans-serif; white-space: nowrap; pointer-events: none; }
+.sc-counter-drop { position: absolute; border-radius: 0.5cqw; pointer-events: auto; }
+.sc-counter-drop.lit { background: #ffcf7a10; box-shadow: inset 0 0 0 1px #ffcf7a55; }
+.sc-counter-drop.over { background: #ffcf7a26; box-shadow: inset 0 0 0 2px #ffcf7aaa, 0 0 1.6cqw #ffcf7a55; }
+.sc-things .sc-slot { position: absolute; pointer-events: none; }
+.sc-slot-desk { transform: none; border-radius: 1cqw; display: grid; place-items: center; pointer-events: auto !important; }
+.sc-slot-desk span { padding: 0.1cqw 0.6cqw; border-radius: 0.4cqw; background: #000b; color: #ffe2a8; font: 700 0.95cqw "Noto Sans SC", sans-serif; }
+
+/* ---- 柜台卡位上的东西：平放在窗台上，下面挂价签 ---- */
+.sc-things > * { pointer-events: auto; }
+.sc-table-item { position: absolute; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; display: flex; flex-direction: column; justify-content: flex-end;
+  transform: perspective(700px) rotateX(48deg); transform-origin: 50% 100%; filter: drop-shadow(0 0.5cqw 0.4cqw #000b); transition: transform 0.15s, filter 0.15s; animation: sc-place 0.4s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.sc-table-item > .card, .sc-table-item > .pack-art { width: 100%; }
+.sc-table-item:hover, .sc-table-item.on { transform: perspective(700px) rotateX(40deg) translateY(-6%); filter: drop-shadow(0 0 0.6cqw #ffcf7acc) drop-shadow(0 0.8cqw 0.6cqw #000c); }
+.sc-table-item.unwanted { filter: grayscale(0.7) brightness(0.6) drop-shadow(0 0.5cqw 0.4cqw #000b); }
+.sc-table-item.dragging { opacity: 0.3; }
+.sc-table-item.loupe-over { filter: drop-shadow(0 0 0.8cqw #5ff0ff) drop-shadow(0 0.8cqw 0.6cqw #000c); }
+.sc-table-item .sc-tag { position: absolute; left: 50%; bottom: -1.3cqw; transform: translateX(-50%) rotateX(-48deg); padding: 0 0.4cqw; border-radius: 0.25cqw; background: #f3ead6; color: #2a2218; font: 800 0.85cqw "Noto Sans SC", sans-serif; box-shadow: 0 0.15cqw 0 #b8a988; white-space: nowrap; }
+.sc-look { position: absolute; right: -0.4cqw; top: -0.4cqw; font-size: 1cqw; }
+
+/* ---- 左边台面的散卡：真卡面平放；不符合的变暗 ---- */
+.sc-desk-card { position: absolute; width: 5.2%; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; transform: perspective(600px) rotateX(58deg) rotateZ(var(--r)); transform-origin: 50% 100%; filter: drop-shadow(0 0.5cqw 0.4cqw #000b) brightness(0.9); transition: transform 0.2s, filter 0.2s; }
+.sc-desk-card:hover { transform: perspective(600px) rotateX(48deg) rotateZ(var(--r)) translateY(-6%); filter: drop-shadow(0 0 0.6cqw #ffcf7aaa) drop-shadow(0 0.8cqw 0.6cqw #000c); }
+.sc-desk-card.dim { filter: grayscale(0.6) brightness(0.55) drop-shadow(0 0.5cqw 0.4cqw #000b); cursor: default; }
+.sc-desk-card.dragging { opacity: 0.3; }
+
+/* ---- 左边纸箱：没拆的卡包 ---- */
+.sc-boxes { position: absolute; border: 0; border-radius: 1cqw; background: none; cursor: pointer; display: grid; place-items: start center; }
+.sc-boxes span { margin-top: -1.2cqw; padding: 0.15cqw 0.6cqw; border-radius: 0.4cqw; background: #f3ead6; color: #2a2218; font: 700 0.95cqw "Noto Sans SC", sans-serif; box-shadow: 0 0.2cqw 0 #b8a988, 0 0.5cqw 1cqw #000a; }
+.sc-boxes:hover { box-shadow: 0 0 0 2px #ffcf7a88, 0 0 1.6cqw #ffcf7a44; }
+
+/* ---- 确认条（打烊、查登记表）：铁皮小牌 ---- */
+.sc-confirm { position: absolute; z-index: 6; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 40%; padding: 10px 12px; border-radius: 8px; color: #e8dcc0; font: 600 13px "Noto Sans SC", sans-serif;
+  background: linear-gradient(180deg, #4a423a, #2a241f); box-shadow: inset 0 1px 0 #ffe2a855, 0 3px 0 #17130f, 0 10px 20px #000c; animation: sc-fade 0.2s; }
+.sc-toast-live { bottom: 3%; max-width: 50%; text-align: center; }
+
+/* ---- 平板：放进游戏里的尺寸；选中的一行、不要的一行；平板里放原来的界面（送货员、卡贩、巡查）时藏掉重复的头像 ---- */
+.sc-live .sc-tablet { width: clamp(230px, 27%, 340px); top: 9%; max-height: 82%; display: flex; }
+.sc-live .sc-panel-wide { width: clamp(280px, 36%, 460px); }
+.sc-tablet li { cursor: pointer; }
+.sc-tablet li.on { box-shadow: inset 0 0 0 2px #5ff0ffaa, 0 0 10px #5ff0ff33; background: #5ff0ff1f; }
+.sc-tablet li.unwanted { opacity: 0.45; }
+.sc-row-thumb { width: 26px; flex: none; }
+.sc-row-thumb .card { width: 26px; }
+.sc-row-thumb .pack-art { width: 26px; }
+.sc-row-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-tablet-hint { margin: 0; color: #7fa9b3; font-size: 12px; line-height: 1.5; }
+.sc-tablet .price-guide { margin: 0; font-size: 12px; color: #bfe9f0; }
+.sc-tablet .visitor-head, .sc-tablet .closing > .visitor-head { display: none; }
+.sc-tablet .visitor { display: block; }
+.sc-tablet .counter-top { grid-template-columns: 1fr; }
+.sc-tablet .hint { color: #7fa9b3; }
+.sc-tablet .closing { margin: 0; background: none; border: 0; padding: 0; }
+.sc-tablet .closing p { color: #dff7ff; }

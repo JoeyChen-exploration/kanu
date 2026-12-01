@@ -88,7 +88,7 @@ export function App() {
         {tab === 'shop' && <Shop me={me} onChange={patchMe} onGo={(t) => setTab(t as Tab)} />}
         {tab === 'tech' && <TechPage onChange={patchMe} />}
         {tab === 'packs' && <Packs me={me} onChange={patchMe} />}
-        {tab === 'counter' && <Counter onChange={patchMe} onGo={(t) => setTab(t as Tab)} />}
+        {tab === 'counter' && <Counter credits={me.credits} onPhone={() => setPhone(true)} onChange={patchMe} onGo={(t) => setTab(t as Tab)} />}
         {tab === 'inventory' && <Inventory onChange={patchMe} />}
         {tab === 'collection' && <Collection />}
         {tab === 'admin' && me.isAdmin && <Admin />}

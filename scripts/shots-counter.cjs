@@ -60,16 +60,29 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.getByRole('button', { name: '放回去' }).click();
   await page.waitForTimeout(300);
   // 拖卡交易：散卡拖到柜台上 = 想卖给客人，再按开价
-  const c = await page.locator('.sc-loose').first().boundingBox();
-  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(at(45, 70).x, at(45, 70).y, { steps: 30 });
-  await page.waitForTimeout(250);
-  await shot('08-拖到柜台上');
-  await page.mouse.up();
+  const dragTo = async (x, y, name) => {
+    const c = await page.locator('.sc-loose').first().boundingBox();
+    await page.mouse.move(c.x + c.width / 2, c.y + c.height * 0.7);
+    await page.mouse.down();
+    await page.mouse.move(at(x, y).x, at(x, y).y, { steps: 30 });
+    await page.waitForTimeout(250);
+    if (name) await shot(name);
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+  };
+  await dragTo(40, 70, '08-拖卡时的黄色格子');
+  await dragTo(49, 70);
+  await shot('08b-开价单');
+  // 整体 +10%、单张加价，开价；客人还价就接受
+  for (let i = 0; i < 3; i += 1) await page.getByRole('button', { name: '+10%' }).click();
+  await page.locator('.sc-stepper button[aria-label="加价"]').first().click();
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: /^开价/ }).click();
   await page.waitForTimeout(500);
-  await shot('08b-柜台上开价');
-  await page.getByRole('button', { name: '开价 1,200' }).click();
+  await shot('08c-客人还价');
+  const accept = page.getByRole('button', { name: '接受还价' });
+  if (await accept.count()) await accept.click();
+  else if (await page.getByRole('button', { name: /^开价/ }).count()) await page.getByRole('button', { name: /^开价/ }).click();
   await page.waitForTimeout(800);
   // 信用点进账、台灯开关
   await page.getByRole('button', { name: '模拟进账 +300' }).click();

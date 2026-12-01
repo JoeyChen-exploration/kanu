@@ -65,7 +65,7 @@ export function DetailLayer({ spots }: { spots: Spot[] }) {
 /** 放大后的卡面 + 细节；errata 时再叠一层错开的重影（错版的"印了两次"，代码做，不用美术） */
 function Zoomed({ card, spots, errata }: { card: Pick<CardView, 'name' | 'rarity' | 'style' | 'tags' | 'serialNo'> & Partial<CardView>; spots: Spot[]; errata: boolean }) {
   // 彩蛋卡（纯黑卡面）：镜片里也是纯黑，不画细节贴图和错版重影；真伪、品相的结论照常用文字给
-  const isVoid = !!card.templateId && VOID_CARDS.has(card.templateId);
+  const isVoid = VOID_CARDS.has(card.artId ?? card.templateId ?? '');
   return (
     <div className="zoom-card">
       <Card card={card} small />

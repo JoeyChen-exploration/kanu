@@ -47,6 +47,8 @@ export type CardLocation = 'inventory' | 'showcase' | 'grading' | 'pawned' | 'of
 export interface CardView {
   id: number;
   templateId: string;
+  /** 卡面图用哪个模板的（2026-12-01）：改版前停用的老模板借同名新卡的图；平常就是 templateId */
+  artId?: string;
   name: string;
   seriesId: string;
   seriesName: string;

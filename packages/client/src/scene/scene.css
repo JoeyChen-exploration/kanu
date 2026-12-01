@@ -1,0 +1,93 @@
+/* 柜台场景小样（2.5D 分层）。光影统一：上方暖黄灯泡（#ffcf7a）+ 窗外青粉霓虹（#5ff0ff / #ff6ad5） */
+.sc-page { min-height: 100vh; background: #07060b; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; box-sizing: border-box; color: #e8e2d4; }
+.sc-stage { position: relative; width: min(100%, calc((100vh - 64px) * 16 / 9)); aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; box-shadow: 0 20px 60px #000c; user-select: none; touch-action: none; }
+/* 所有层共用画面坐标（百分比按底图量）；外面整体放大 4%，视差移动时不露边 */
+.sc-inner { position: absolute; inset: 0; transform: scale(1.04); }
+.sc-layer { position: absolute; inset: 0; transition: transform 0.25s ease-out; will-change: transform; }
+.sc-layer > * { position: absolute; }
+/* 层本身不接鼠标（不然最上面的层会挡住下面的道具），只有能点的东西接 */
+.sc-layer, .sc-inner { pointer-events: none; }
+.sc-prop, .sc-register, .sc-loose, .sc-lamp-hit { pointer-events: auto; }
+.sc-base { left: 0; top: 0; width: 100%; height: 100%; object-fit: fill; }
+
+/* ---- 窗口：雨、霓虹 ---- */
+.sc-window { overflow: hidden; border-radius: 4px; pointer-events: none; }
+.sc-rain { position: absolute; inset: 0; width: 100%; height: 100%; mix-blend-mode: screen; opacity: 0.8; }
+.sc-neon { position: absolute; inset: 0; mix-blend-mode: screen; pointer-events: none; }
+.sc-neon-cyan { background: radial-gradient(ellipse 30% 50% at 20% 40%, #5ff0ff55, transparent 70%); animation: sc-flicker 4.3s infinite steps(1); }
+.sc-neon-pink { background: radial-gradient(ellipse 30% 55% at 82% 45%, #ff6ad555, transparent 70%); animation: sc-flicker 3.1s 0.7s infinite steps(1); }
+@keyframes sc-flicker { 0%, 100% { opacity: 1; } 42% { opacity: 0.55; } 44% { opacity: 1; } 71% { opacity: 0.8; } 73% { opacity: 0.35; } 75% { opacity: 1; } }
+
+/* ---- 顾客占位：在窗口里，底部被窗台挡住（窗口框到 68.5%，窗台从 69% 起），轻微呼吸 ---- */
+.sc-window-customer { overflow: hidden; }
+.sc-customer { position: absolute; left: 50%; bottom: -18%; width: 34%; height: 95%; transform: translateX(-50%); transform-origin: 50% 100%; animation: sc-breathe 4.2s ease-in-out infinite; }
+.sc-customer-head { position: absolute; left: 32%; top: 8%; width: 36%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #4a4258, #1a1622 70%); box-shadow: -6px 0 18px #5ff0ff44 inset, 6px 0 18px #ff6ad544 inset; }
+.sc-customer-body { position: absolute; left: 6%; top: 42%; width: 88%; height: 70%; border-radius: 45% 45% 0 0; background: linear-gradient(180deg, #2b2535, #120f18); box-shadow: -10px 0 24px #5ff0ff33 inset, 10px 0 24px #ff6ad533 inset; }
+.sc-bubble { position: absolute; left: 78%; top: 2%; white-space: nowrap; font-size: clamp(9px, 1.1vw, 15px); padding: 6px 10px; border-radius: 10px; background: #f3ead6; color: #2a2218; box-shadow: 0 4px 0 #b8a988, 0 8px 16px #0008; }
+@keyframes sc-breathe { 0%, 100% { transform: translateX(-50%) scale(1, 1); } 50% { transform: translateX(-50%) scale(1.012, 1.025); } }
+
+/* ---- 道具：悬停浮起 + 暖光描边，点击"拿起来"，解锁时"放上去" ---- */
+.sc-prop { padding: 0; margin: 0; border: 0; background: none; cursor: pointer; transition: transform 0.18s ease, filter 0.18s ease; transform-origin: 50% 90%; }
+.sc-prop img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.sc-prop.hover { transform: translateY(-1.5%) rotate(-0.6deg); filter: drop-shadow(0 0 6px #ffcf7acc) drop-shadow(0 6px 8px #000a) brightness(1.08); animation: sc-wobble 1.6s ease-in-out infinite; }
+@keyframes sc-wobble { 0%, 100% { rotate: -0.6deg; } 50% { rotate: 0.6deg; } }
+.sc-prop.lifted { animation: sc-lift 0.38s ease-out; }
+@keyframes sc-lift { 0% { transform: none; } 40% { transform: translateY(-8%) scale(1.12); filter: drop-shadow(0 18px 14px #000c) drop-shadow(0 0 8px #ffcf7a); } 100% { transform: none; } }
+.sc-prop.placed { animation: sc-place 0.7s cubic-bezier(0.3, 1.4, 0.5, 1); }
+@keyframes sc-place { 0% { transform: translateY(-40%) scale(1.15); opacity: 0; filter: drop-shadow(0 30px 20px #000); } 60% { opacity: 1; } 100% { transform: none; } }
+.sc-prop.ringing { animation: sc-ring 0.12s linear infinite; filter: drop-shadow(0 0 8px #ffcf7a); }
+@keyframes sc-ring { 0% { transform: translate(-1px, 0) rotate(-1.5deg); } 50% { transform: translate(1px, -1px) rotate(1.5deg); } 100% { transform: translate(-1px, 0) rotate(-1.5deg); } }
+.sc-prop.in-hand { opacity: 0.25; }
+/* 翻牌：字由代码写，点一下翻面 */
+.sc-prop-sign { perspective: 400px; }
+.sc-prop-sign img, .sc-sign-text { transition: transform 0.5s ease; }
+.sc-prop-sign.closed img { transform: rotateX(360deg); }
+.sc-sign-text { position: absolute; left: 14%; right: 14%; top: 50%; height: 34%; display: grid; place-items: center; font: 700 clamp(8px, 1.2vw, 18px) "Noto Serif SC", serif; color: #f6e3b8; text-shadow: 0 1px 0 #3a2410, 0 0 6px #ffcf7a88; pointer-events: none; }
+.sc-prop-sign.closed .sc-sign-text { color: #ffb3a0; transform: rotateX(360deg); }
+
+/* ---- 收银机小屏：数码管，青光 ---- */
+.sc-register { padding: 0; border: 0; border-radius: 2px; background: #031414; color: #5ff0ff; font: 700 clamp(7px, 0.95vw, 14px) "Courier New", monospace; letter-spacing: 0.08em; text-shadow: 0 0 4px #5ff0ff, 0 0 10px #5ff0ff88; box-shadow: inset 0 0 6px #000; transform: skewX(-8deg) rotate(-4deg); cursor: pointer; }
+
+/* ---- 灯光、蒸汽 ---- */
+.sc-fx { pointer-events: none; }
+.sc-bulb { width: 14%; aspect-ratio: 1; margin: -7% 0 0 -7%; border-radius: 50%; background: radial-gradient(circle, #ffcf7a66, #ffcf7a22 35%, transparent 70%); mix-blend-mode: screen; transform-origin: 50% -60%; animation: sc-sway 5s ease-in-out infinite; }
+@keyframes sc-sway { 0%, 100% { transform: rotate(-2.5deg); opacity: 0.9; } 50% { transform: rotate(2.5deg); opacity: 1; } 75% { opacity: 0.82; } }
+.sc-lamp-cone { width: 16%; height: 26%; margin-left: -9%; background: radial-gradient(ellipse 50% 70% at 60% 0%, #ffd99055, transparent 70%); mix-blend-mode: screen; opacity: 0; transition: opacity 0.3s; }
+.sc-lamp-cone.on { opacity: 1; animation: sc-lamp 7s infinite steps(1); }
+@keyframes sc-lamp { 0%, 100% { opacity: 1; } 60% { opacity: 0.7; } 61% { opacity: 1; } }
+.sc-lamp-hit { position: absolute; width: 5%; height: 7%; border: 0; background: none; cursor: pointer; border-radius: 50%; }
+.sc-steam { width: 8%; height: 30%; }
+.sc-steam i { position: absolute; bottom: 0; left: 30%; width: 50%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #d9e6ee30, transparent 70%); filter: blur(6px); animation: sc-steam 6s linear infinite; }
+.sc-steam i:nth-child(2) { animation-delay: -2s; left: 10%; }
+.sc-steam i:nth-child(3) { animation-delay: -4s; left: 45%; }
+@keyframes sc-steam { 0% { transform: translateY(0) scale(0.6); opacity: 0; } 20% { opacity: 0.9; } 100% { transform: translateY(-260%) scale(1.8) translateX(20%); opacity: 0; } }
+
+/* ---- 台面上的散卡：真实卡面，平放在左边台面上（透视压扁） ---- */
+.sc-loose { width: 5.2%; aspect-ratio: 63 / 88; padding: 0; border: 0; background: none; cursor: pointer; transform: perspective(600px) rotateX(58deg) rotateZ(var(--r)); transform-origin: 50% 100%; transition: transform 0.2s, filter 0.2s; filter: drop-shadow(0 6px 4px #000b) brightness(0.85) sepia(0.15); }
+.sc-loose img { width: 100%; height: 100%; border-radius: 6%; display: block; }
+.sc-loose:hover { transform: perspective(600px) rotateX(48deg) rotateZ(var(--r)) translateY(-6%); filter: drop-shadow(0 0 6px #ffcf7aaa) drop-shadow(0 10px 8px #000c) brightness(1); }
+
+/* ---- 拿起来的卡：浮在画面前方，跟着鼠标倾斜；递出去时飞到窗台 ---- */
+.sc-held { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2%; background: radial-gradient(ellipse at 50% 45%, #0000, #000a 80%); animation: sc-fade 0.25s; z-index: 5; perspective: 900px; }
+@keyframes sc-fade { from { opacity: 0; } }
+.sc-held-card { position: relative; height: 62%; aspect-ratio: 63 / 88; border-radius: 4%; transition: transform 0.12s ease-out; transform-style: preserve-3d; animation: sc-pickup 0.35s cubic-bezier(0.3, 1.3, 0.5, 1); box-shadow: 0 30px 50px #000d, -8px 0 30px #5ff0ff22, 8px 0 30px #ff6ad522; }
+.sc-held-card img { width: 100%; height: 100%; border-radius: 4%; display: block; }
+.sc-held-sheen { position: absolute; inset: 0; border-radius: 4%; background: linear-gradient(115deg, transparent 35%, #ffe9b855 50%, transparent 65%); background-size: 250% 250%; mix-blend-mode: screen; pointer-events: none; }
+@keyframes sc-pickup { from { transform: translate(-60%, 40%) scale(0.2) rotateX(50deg); opacity: 0.5; } }
+.sc-held.sill { background: none; pointer-events: none; }
+.sc-held.sill .sc-held-card { animation: sc-to-sill 1.2s cubic-bezier(0.5, 0, 0.3, 1) forwards; }
+@keyframes sc-to-sill { 0% { transform: none; } 55% { transform: translate(0, 38%) scale(0.32) rotateX(55deg); } 100% { transform: translate(0, 30%) scale(0.22) rotateX(55deg); opacity: 0; } }
+.sc-held-actions { display: flex; gap: 12px; }
+.sc-btn { font: 700 14px "Noto Sans SC", sans-serif; padding: 8px 18px; border-radius: 6px; border: 0; cursor: pointer; color: #2a1a08; background: linear-gradient(180deg, #e9c27a, #b8873a); box-shadow: 0 4px 0 #6b4a1c, 0 8px 14px #000a, inset 0 1px 0 #fff6; }
+.sc-btn.ghost { color: #e8e2d4; background: linear-gradient(180deg, #4a4f5a, #2b2f37); box-shadow: 0 4px 0 #15181d, 0 8px 14px #000a, inset 0 1px 0 #fff3; }
+.sc-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #6b4a1c, 0 3px 6px #000a; }
+
+/* ---- 拿在手上的放大镜：跟着鼠标，放大、带投影 ---- */
+.sc-loupe-hand { position: absolute; width: 16%; transform: translate(-30%, -50%) rotate(-12deg) scale(1.3); pointer-events: none; z-index: 6; filter: drop-shadow(0 24px 16px #000c) drop-shadow(0 0 6px #ffcf7a88); }
+.sc-loupe-hand img { width: 100%; display: block; }
+
+.sc-toast { position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); padding: 8px 16px; border-radius: 4px; background: linear-gradient(180deg, #efe4c8, #d8c8a0); color: #2a2218; font: 600 14px "Noto Serif SC", serif; box-shadow: 0 3px 0 #9c8a60, 0 10px 20px #000b; z-index: 7; }
+
+.sc-controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; }
+.sc-controls button { font-size: 13px; }
+.sc-hint { color: #8f887a; }

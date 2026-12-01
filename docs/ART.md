@@ -197,6 +197,13 @@ cyberpunk trading card art, concept art, dystopian space station, subtle violet 
 
 **缺图时**：前端每类图加载失败都回退到现在代码画的占位，不报错，所以可以一张一张地放。已经接图的：卡面、卡框、稀有度角标、卡背、卡包包装（含整盒）、顾客头像、放大镜细节、磨损。场景、道具、封壳、卡册、图鉴册、珍藏柜、联系人、UI 图标等图到了再接（代码里还是占位）。
 
+## 柜台场景（2.5D 分层，2026-11-27 定稿）
+
+- 原图在网盘 `scenes/`：`counter.png` 干净底图（可交互道具都去掉）、`counter-full.png` 完整版。Gemini 出的图其实是 JPEG，扩展名写 .png 也没关系，`art:import` 按文件头认格式。场景直接缩放到 1920 × 1080，不裁切。
+- 道具用 `npm run art:props` 从完整版抠：按 `scripts/art/props.mjs` 里的位置框裁出来，框内差异图 → 模糊 → 阈值 → 开、闭运算 → 只留大块 → 填洞（硬边道具再取凸包）→ 边缘柔化，输出 `art/props/<id>.webp`，位置（画面百分比）写进 `packages/client/src/scene/props.json`。调试图在 `.scratch/props-debug/`（品红底）。
+- 道具 id：`cabinet` 珍藏柜、`sign` 营业翻牌、`note` 纸条、`clipboard` 失窃登记表夹板、`phone` 座机、`magnifier` 放大镜、`binder` 卡册、`manual` 假卡识别手册。
+- 小样：`npm run dev` 后打开 `/?demo=counter`（不登录）；`npm run shots:counter` 自动操作一遍，录像和截图在 `.scratch/counter-demo/`。
+
 ## 验收（`npm run art:check`）
 
 检查 `packages/client/public/art/` 里的每张图，有问题退出码 1：

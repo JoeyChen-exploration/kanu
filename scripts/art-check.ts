@@ -19,6 +19,8 @@ const FACTIONS = ['guild', 'black', 'collectors', 'police', 'tier-hostile', 'tie
 /** 黑市卡包挂在没有卡的系列 BLK 下（BLACK_MARKET.seriesId），只有一种、没有整盒 */
 const BLACK_PACK = 'BLK';
 const SLAB = ['case', 'case-black', 'tag-error', 'stamp-reject'];
+/** 柜台场景的道具（2026-11-27 定稿，npm run art:props 从 counter-full 抠出来） */
+const PROPS = ['cabinet', 'sign', 'note', 'clipboard', 'phone', 'magnifier', 'binder', 'manual'];
 
 const series = fs.readdirSync(SERIES_DIR).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(fs.readFileSync(path.join(SERIES_DIR, f), 'utf8')) as { id: string; cards: Array<{ id: string }> });
 const cardIds = new Set(series.flatMap((s) => s.cards.map((c) => c.id)));
@@ -79,6 +81,7 @@ function ruleFor(dir: string, name: string): { rule: Rule; key: string } | strin
     case 'loupe': return LOUPE.includes(base) ? { key: `loupe/${base}`, rule: { dims: [256, 256], alpha: true } } : `放大镜细节只能是 ${LOUPE.join(' ')}`;
     case 'wear': return ['1', '2', '3'].includes(base) ? { key: `wear/${base}`, rule: { dims: [630, 880], alpha: true } } : '磨损只能是 1 2 3';
     case 'scenes': return /^[a-z0-9-]+$/.test(base) ? { key: `scenes/${base}`, rule: { landscape: true, minDims: [1920, 1080], limit: LIMIT.scene } } : '文件名用小写英文、数字、短横线';
+    case 'props': return /^[a-z0-9-]+$/.test(base) ? { key: `props/${base}`, rule: { alpha: true } } : '文件名用小写英文、数字、短横线';
     case 'slab': return SLAB.includes(base) ? { key: `slab/${base}`, rule: { alpha: true } } : `封壳只能是 ${SLAB.join(' ')}`;
     case 'ui': case 'items': case 'binders': case 'collection': case 'showcase': case 'tech': case 'logos':
       return /^[a-z0-9-]+$/.test(base) ? { key: `${dir}/${base}`, rule: { alpha: dir === 'ui' || dir === 'items' || dir === 'tech' || dir === 'logos' } } : '文件名用小写英文、数字、短横线';
@@ -138,6 +141,7 @@ function main() {
   console.log(`  黑市包装    ${found.has(`packs/${BLACK_PACK}`) ? 1 : 0} / 1`);
   console.log(`  放大镜细节  ${count('loupe/')} / ${LOUPE.length}`);
   console.log(`  磨损        ${count('wear/')} / 3`);
+  console.log(`  柜台道具    ${PROPS.filter((p) => found.has(`props/${p}`)).length} / ${PROPS.length}`);
   console.log(`  封壳        ${count('slab/')} / ${SLAB.length}`);
   if (errors.length) {
     console.log(`\n有 ${errors.length} 个问题：`);

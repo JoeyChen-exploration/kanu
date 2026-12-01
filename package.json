@@ -21,7 +21,9 @@
     "shots": "node scripts/shots.cjs",
     "art:check": "tsx scripts/art-check.ts",
     "art:build": "node scripts/art/build.mjs",
-    "art:import": "node scripts/art/import.mjs"
+    "art:import": "node scripts/art/import.mjs",
+    "art:props": "node scripts/art/props.mjs",
+    "shots:counter": "node scripts/shots-counter.cjs"
   },
   "devDependencies": {
     "@fontsource/unbounded": "^5.3.0",

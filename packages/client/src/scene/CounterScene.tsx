@@ -12,6 +12,8 @@ const P = layout.props as Record<PropId, { name: string; x: number; y: number; w
 /** 画面里的固定区域（百分比，按底图量的） */
 const WINDOW = { x: 32.6, y: 31.6, w: 68.1 - 32.6, h: 68.5 - 31.6 };
 const BULBS = [{ x: 25.1, y: 15.5 }, { x: 66.3, y: 16.2 }, { x: 75.2, y: 12.5 }];
+/** 柜台交易区：窗台和前面那条台面（卡拖到这里 = 要卖给客人） */
+const COUNTER_ZONE = { x: 33, y: 65.5, w: 35, h: 9.5 };
 /** 台灯灯头 */
 const LAMP = { x: 79.0, y: 53.5 };
 /** 左边台面：散卡放这里 */
@@ -69,6 +71,49 @@ export function CounterSceneDemo() {
   const [loupe, setLoupe] = useState<{ x: number; y: number } | null>(null);
   /** 拿起来看的卡 → 推到窗台 */
   const [card, setCard] = useState<{ id: string; stage: 'up' | 'sill' } | null>(null);
+
+  /**
+   * 拖卡交易（2026-12-01 Joey）：卡都能拖，拖到柜台（窗台那一条）上 = 想卖给这位客人；
+   * 柜台上的卡点一下选中再按按钮开价，拖回左边台面 = 拿回来。轻点散卡（没拖动）还是拿起来看。
+   */
+  const [onCounter, setOnCounter] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [drag, setDrag] = useState<{ id: string; from: 'loose' | 'counter'; x: number; y: number; over: boolean } | null>(null);
+
+  const startCardDrag = (e: RPointerEvent, id: string, from: 'loose' | 'counter') => {
+    e.preventDefault();
+    const r = stage.current!.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY;
+    let moved = false;
+    const pos = (ev: { clientX: number; clientY: number }) => {
+      const x = ((ev.clientX - r.left) / r.width) * 100, y = ((ev.clientY - r.top) / r.height) * 100;
+      return { x, y, over: x >= COUNTER_ZONE.x && x <= COUNTER_ZONE.x + COUNTER_ZONE.w && y >= COUNTER_ZONE.y && y <= COUNTER_ZONE.y + COUNTER_ZONE.h };
+    };
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+      moved = true;
+      setDrag({ id, from, ...pos(ev) });
+    };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setDrag(null);
+      if (!moved) { if (from === 'loose') setCard({ id, stage: 'up' }); else setSelected(id); return; }
+      const { over } = pos(ev);
+      if (over && from === 'loose') { setOnCounter((xs) => [...xs, id]); setSelected(id); say('放到柜台上：想把这张卖给客人'); }
+      else if (!over && from === 'counter') { setOnCounter((xs) => xs.filter((x) => x !== id)); setSelected((s) => (s === id ? null : s)); say('拿回来了'); }
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
+  const sell = (id: string, price: number) => {
+    setOnCounter((xs) => xs.filter((x) => x !== id));
+    setSelected(null);
+    setSold((xs) => [...xs, id]);
+    setCredits((c) => c + price);
+    say(`成交！卖了 ${price.toLocaleString('zh-CN')} 信用点`);
+  };
+  const [sold, setSold] = useState<string[]>([]);
 
   const say = (t: string) => { setToast(t); window.setTimeout(() => setToast((x) => (x === t ? '' : x)), 1800); };
   const toggle = (id: PropId) => {
@@ -144,16 +189,31 @@ export function CounterSceneDemo() {
           <div className="sc-steam" style={{ left: '20%', top: '30%' }}><i /><i /><i /></div>
         </div>
         <button type="button" className="sc-lamp-hit" style={{ left: `${LAMP.x - 2}%`, top: `${LAMP.y - 3}%` }} onClick={() => setLamp(!lamp)} title="台灯" aria-label="台灯" />
-        {/* 左边台面的散卡（真实卡面，代码叠） */}
+        {/* 柜台交易区：拖卡的时候亮起来 */}
+        <div className="sc-layer">
+          <div className={`sc-counter-zone${drag ? ' active' : ''}${drag?.over ? ' over' : ''}`} style={pct(COUNTER_ZONE)}>
+            {drag && <span>{drag.from === 'loose' ? '放到柜台上 = 想卖给客人' : '拖出去 = 拿回来'}</span>}
+          </div>
+          {/* 柜台上要卖的卡：平放在窗台上 */}
+          {onCounter.map((id, i) => drag?.id !== id && (
+            <button key={id} type="button" className={`sc-on-counter${selected === id ? ' on' : ''}`}
+              style={{ left: `${COUNTER_ZONE.x + 6 + i * 7}%`, top: `${COUNTER_ZONE.y + 0.5}%` }}
+              onPointerDown={(e) => startCardDrag(e, id, 'counter')} title="点一下选中；拖出柜台拿回来">
+              <img src={`/art/cards/${id}.webp`} alt="" draggable={false} />
+            </button>
+          ))}
+        </div>
+        {/* 左边台面的散卡（真实卡面，代码叠）：轻点拿起来看，拖到柜台上表示要卖 */}
         <div className="sc-layer" >
-          {LOOSE.map((c) => card?.id !== c.id && (
-            <button key={c.id} type="button" className="sc-loose" style={{ left: `${c.x}%`, top: `${c.y}%`, '--r': `${c.r}deg` } as CSSProperties} onClick={() => setCard({ id: c.id, stage: 'up' })} title="拿起来看">
+          {LOOSE.map((c) => card?.id !== c.id && drag?.id !== c.id && !onCounter.includes(c.id) && !sold.includes(c.id) && (
+            <button key={c.id} type="button" className="sc-loose" style={{ left: `${c.x}%`, top: `${c.y}%`, '--r': `${c.r}deg` } as CSSProperties}
+              onPointerDown={(e) => startCardDrag(e, c.id, 'loose')} title="轻点拿起来看；拖到柜台上要卖">
               <img src={`/art/cards/${c.id}.webp`} alt="" draggable={false} />
             </button>
           ))}
         </div>
         </div>
-        {/* 拿起来的卡：大大地浮在前面，跟着鼠标微微倾斜；"递出去"推到窗台 */}
+        {/* 拿起来看的卡：大大地浮在前面；"放到柜台上"推到窗台 */}
         {card && (
           <div className={`sc-held ${card.stage}`}>
             <div className="sc-held-card">
@@ -162,10 +222,25 @@ export function CounterSceneDemo() {
             </div>
             {card.stage === 'up' && (
               <div className="sc-held-actions">
-                <button type="button" className="sc-btn" onClick={() => { setCard({ ...card, stage: 'sill' }); window.setTimeout(() => setCard(null), 1400); say('推到窗台上，递给客人'); }}>递出去</button>
+                <button type="button" className="sc-btn" onClick={() => { const id = card.id; setCard({ ...card, stage: 'sill' }); window.setTimeout(() => { setCard(null); setOnCounter((xs) => [...xs, id]); setSelected(id); }, 1000); say('放到柜台上：想把这张卖给客人'); }}>放到柜台上</button>
                 <button type="button" className="sc-btn ghost" onClick={() => setCard(null)}>放回去</button>
               </div>
             )}
+          </div>
+        )}
+        {/* 拖着的卡 */}
+        {drag && (
+          <div className={`sc-drag-card${drag.over ? ' over' : ''}`} style={{ left: `${drag.x}%`, top: `${drag.y}%` }}>
+            <img src={`/art/cards/${drag.id}.webp`} alt="" draggable={false} />
+          </div>
+        )}
+        {/* 选中柜台上的卡：开价按钮（铁皮按钮，结果靠按钮确认） */}
+        {selected && onCounter.includes(selected) && !drag && (
+          <div className="sc-offer" style={{ left: `${COUNTER_ZONE.x + COUNTER_ZONE.w / 2}%`, top: `${COUNTER_ZONE.y + COUNTER_ZONE.h + 1}%` }}>
+            <span>卖给这位客人</span>
+            <button type="button" className="sc-btn" onClick={() => sell(selected, 1200)}>开价 1,200</button>
+            <button type="button" className="sc-btn" onClick={() => sell(selected, 900)}>快速出售 900</button>
+            <button type="button" className="sc-btn ghost" onClick={() => { setOnCounter((xs) => xs.filter((x) => x !== selected)); setSelected(null); }}>拿回来</button>
           </div>
         )}
         {/* 拿在手上的放大镜 */}
@@ -190,7 +265,7 @@ export function CounterSceneDemo() {
         ))}
         <button type="button" onClick={() => setRinging(!ringing)}>{ringing ? '挂断' : '来电'}</button>
         <button type="button" onClick={() => setCredits((c) => c + 300)}>模拟进账 +300</button>
-        <span className="sc-hint">悬停道具会浮起发光；按住放大镜拖动；点散卡拿起来；点台灯开关</span>
+        <span className="sc-hint">悬停道具会浮起发光；按住放大镜拖动；轻点散卡拿起来看，拖到柜台上要卖；点台灯开关</span>
       </div>
     </div>
   );

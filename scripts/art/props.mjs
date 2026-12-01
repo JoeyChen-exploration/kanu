@@ -33,7 +33,7 @@ const PROPS = [
   // 放大镜：美术给的框偏小，柄一直伸到 x 9% 左右
   { id: 'magnifier', name: '放大镜', x: [8.3, 20.6], y: [88.0, 96.0], pad: 0.5, threshold: 12 },
   { id: 'binder', name: '卡册', x: [41.8, 50.5], y: [84.0, 94.7], pad: 2, hull: true, threshold: 14 },
-  { id: 'manual', name: '假卡识别手册', x: [56.0, 65.3], y: [83.2, 95.1], pad: 2 },
+  { id: 'manual', name: '假卡识别手册', x: [56.0, 65.3], y: [83.2, 95.1], pad: 2, hull: true, hullReach: 10, keep: 1 },
 ];
 /** 输出按 1920 宽的画面算（和场景底图一样） */
 const SCENE_W = 1920;
@@ -168,9 +168,15 @@ async function main() {
     for (let i = 0; i < w * h; i += 1) m[i] = blurred[i] > (p.threshold ?? THRESHOLD) ? 1 : 0;
     m = open(m, w, h, 3);
     m = close(m, w, h, 9);
-    m = keepBig(m, w, h);
+    // keep：只留面积 ≥ 最大块 × keep 的块（手册取凸包前只留最大一块，免得把铁丝网的杂点也包进来）
+    m = keepBig(m, w, h, p.keep ?? 0.15);
     m = fillHoles(m, w, h);
-    if (p.hull) m = hullFill(m, w, h);
+    // 凸包只补贴着道具的凹口：和"原蒙版往外扩 hullReach px"取交集，离道具远的空地不包进来
+    if (p.hull) {
+      const near = morph(m, w, h, p.hullReach ?? 1000, true);
+      const hull = hullFill(m, w, h);
+      for (let i = 0; i < m.length; i += 1) m[i] = hull[i] && near[i] ? 1 : 0;
+    }
     // 实际范围
     let x0 = w, y0 = h, x1 = -1, y1 = -1;
     for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) if (m[y * w + x]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }

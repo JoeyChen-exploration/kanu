@@ -53,15 +53,24 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.waitForTimeout(300);
   await shot('06-拿着放大镜');
   await page.mouse.up();
-  // 点散卡：拿起来，鼠标晃一晃
+  // 轻点散卡：拿起来看；再放回去
   await page.locator('.sc-loose').nth(1).click();
-  await page.waitForTimeout(500);
-  await glide([40, 40], [60, 60], 30);
+  await page.waitForTimeout(600);
   await shot('07-卡拿起来');
-  await page.getByRole('button', { name: '递出去' }).click();
-  await page.waitForTimeout(650);
-  await shot('08-递到窗台');
-  await page.waitForTimeout(1200);
+  await page.getByRole('button', { name: '放回去' }).click();
+  await page.waitForTimeout(300);
+  // 拖卡交易：散卡拖到柜台上 = 想卖给客人，再按开价
+  const c = await page.locator('.sc-loose').first().boundingBox();
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at(45, 70).x, at(45, 70).y, { steps: 30 });
+  await page.waitForTimeout(250);
+  await shot('08-拖到柜台上');
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  await shot('08b-柜台上开价');
+  await page.getByRole('button', { name: '开价 1,200' }).click();
+  await page.waitForTimeout(800);
   // 信用点进账、台灯开关
   await page.getByRole('button', { name: '模拟进账 +300' }).click();
   await page.waitForTimeout(150);

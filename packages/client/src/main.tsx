@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { CounterSceneDemo } from './scene/CounterScene.tsx';
 import { installSafeArea } from './safe-area.ts';
+import { installUiZoom } from './ui-zoom.ts';
 import './style.css';
 
 installSafeArea();
+installUiZoom();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -25,7 +25,8 @@ h2 small { color: var(--muted); font-weight: normal; font-size: 13px; margin-lef
 
 /* ---- 整体布局（学旺财牌局）：.app 占满整屏、不滚整页，是容器；.shell 按容器比例换版式 ----
    默认（方屏 / 竖屏）：顶栏 + 中间内容（自己滚）+ 底部标签栏。横屏和画中画的版式在文件末尾 */
-.app { height: 100vh; height: 100dvh; container: app / size; overflow: clip; }
+/* 大屏整体放大（ui-zoom.ts）：zoom 以后高度要除回去，容器查询看到的是放大前的尺寸 */
+.app { --z: var(--ui-zoom, 1); zoom: var(--z); height: calc(100vh / var(--z)); height: calc(100dvh / var(--z)); container: app / size; overflow: clip; }
 .shell { height: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; }
 .topbar {
   flex: none; display: flex; align-items: center; gap: 10px;

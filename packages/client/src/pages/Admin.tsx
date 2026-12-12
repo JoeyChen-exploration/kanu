@@ -121,7 +121,7 @@ export function Admin() {
         <h2>卡住的兑换单 <button className="link" onClick={() => void loadEx()}>刷新</button></h2>
         {exchanges.length === 0 ? <p className="hint">没有 pending 的兑换单。</p> : (
           <>
-            <p className="hint">关单前先查旺财的钱包流水（why = cardshop、ref = 下面的 key）：有这笔就点"核实到账"，没有才点"退信用点"。旺财只记得 key 48 小时，过了之后只能人工核对流水。</p>
+            <p className="hint">关单前先查旺财的钱包流水（why = cardshop、ref = 下面的 key）：有这笔就点"核实到账"，没有才点"退信用点"。旺财按 key 持久去重，拿不准时先点"重试"：同一个 key 不会重复入账，能直接拿到旺财的结论。</p>
             <table className="admin-table">
               <thead><tr><th>#</th><th>玩家</th><th>金币</th><th>信用点</th><th>重试</th><th>报警</th><th>最近的错误</th><th>key</th><th /></tr></thead>
               <tbody>

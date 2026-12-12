@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { EXCHANGE, RENT } from '@kanu/shared/balance';
 import type { ExchangeOrderResponse, ExchangeResponse } from '@kanu/shared/types';
 import { createWalletClient, type RedeemResult, type WalletClient } from '../src/wallet/client.ts';
-import { retryPendingExchanges } from '../src/routes/exchange.ts';
+import { redeemKey, retryPendingExchanges } from '../src/routes/exchange.ts';
 import { sydneyDay, sydneyWeek } from '../src/time.ts';
 import { NOW, idem, login, setup } from './helpers.ts';
 
@@ -24,7 +24,7 @@ function fakeWallet() {
     async redeem({ key, coins }): Promise<RedeemResult> {
       state.calls.push(key);
       if (state.mode === 'unknown') return { kind: 'unknown', reason: '旺财回 HTTP 404' };
-      if (state.mode === 'reject') return { kind: 'rejected', error: '还没开户（进服满 3 天自动开户）' };
+      if (state.mode === 'reject') return { kind: 'rejected', code: 'NO_ACCOUNT', error: '你还没在旺财开户，或者不在这个 Discord 服务器里' };
       const replay = state.credited.has(key);
       if (!replay) state.credited.set(key, coins);
       return { kind: 'ok', replay, bal: null };
@@ -42,25 +42,55 @@ describe('悉尼周（每周上限从周一 00:00 起算）', () => {
   });
 });
 
-describe('旺财钱包客户端：兑换结果分三类（SRS 6.3）', () => {
+describe('旺财钱包客户端：兑换结果分三类（SRS 6.3，2026-12-12 契约）', () => {
   const live = (impl: () => Promise<Response>) => createWalletClient({ mode: 'live', port: 1, secret: 's', mockCoins: 0, fetchImpl: impl as unknown as typeof fetch });
   const req = { key: 'cardshop:1-1', userId: UID, coins: 5, week: '2026-11-23' };
   const json = (status: number, body: unknown) => async () => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-  it('200 + ok → 到账；200 + ok:false → 明确拒绝；404 / 503 / 连不上 / 看不懂 → 不知道', async () => {
-    expect(await live(json(200, { ok: true, coins: 5, bal: 505 })).redeem(req)).toEqual({ kind: 'ok', replay: false, bal: 505 });
-    expect(await live(json(200, { ok: true, replay: true })).redeem(req)).toMatchObject({ kind: 'ok', replay: true });
-    expect(await live(json(200, { ok: false, error: '超过本周兑换上限' })).redeem(req)).toEqual({ kind: 'rejected', error: '超过本周兑换上限' });
-    expect((await live(json(404, { ok: false, error: 'not found' })).redeem(req)).kind).toBe('unknown');
-    expect((await live(json(503, { ok: false, error: '钱包没开' })).redeem(req)).kind).toBe('unknown');
-    expect((await live(json(401, { ok: false })).redeem(req)).kind).toBe('unknown');
+  it('200 + ok → 到账（含重放）', async () => {
+    expect(await live(json(200, { ok: true, coins: 5, bal: 505, weekCoins: 5, weeklyCap: 1000, remaining: 995 })).redeem(req)).toEqual({ kind: 'ok', replay: false, bal: 505 });
+    expect(await live(json(200, { ok: true, coins: 5, bal: 505, replay: true })).redeem(req)).toMatchObject({ kind: 'ok', replay: true });
+  });
+  it('200 + ok:false + retryable:false → 明确拒绝，错误码翻成中文', async () => {
+    const reject = async (body: object) => live(json(200, { ok: false, retryable: false, ...body })).redeem(req);
+    for (const code of ['DISABLED', 'INVALID_PARAMS', 'NO_ACCOUNT', 'GLOBAL_WEEKLY_CAP']) {
+      const r = await reject({ error: code });
+      expect(r).toMatchObject({ kind: 'rejected', code });
+      expect((r as { error: string }).error).not.toContain(code);
+    }
+    expect(await reject({ error: 'USER_WEEKLY_CAP', weekCoins: 990, weeklyCap: 1000, remaining: 10 })).toEqual({ kind: 'rejected', code: 'USER_WEEKLY_CAP', error: '超过本周个人兑换上限：每周 1000 金币，旺财记的本周还能兑 10' });
+    expect(await reject({ error: 'GLOBAL_WEEKLY_CAP', globalWeekCoins: 25000, globalWeeklyCap: 25000 })).toMatchObject({ error: expect.stringContaining('全服') });
+    expect(await reject({ error: 'SOMETHING_NEW' })).toMatchObject({ kind: 'rejected', code: 'SOMETHING_NEW', error: '旺财拒绝了这笔兑换' });
+  });
+  it('retryable:true、没写 retryable、403 / 404 / 503 / 连不上 / 看不懂 → 不知道（保持 pending，不退）', async () => {
+    expect(await live(json(200, { ok: false, retryable: true, error: 'WALLET_NOT_READY' })).redeem(req)).toEqual({ kind: 'unknown', reason: '旺财暂时处理不了：WALLET_NOT_READY' });
+    expect((await live(json(200, { ok: false, retryable: true, error: 'MEMBER_FETCH_FAILED' })).redeem(req)).kind).toBe('unknown');
+    expect((await live(json(200, { ok: false, error: 'NO_ACCOUNT' })).redeem(req)).kind).toBe('unknown');
+    for (const status of [403, 404, 500, 503]) expect((await live(json(status, { ok: false, retryable: false, error: 'DISABLED' })).redeem(req)).kind).toBe('unknown');
     expect((await live(async () => { throw new Error('ECONNREFUSED'); }).redeem(req)).kind).toBe('unknown');
     expect((await live(json(200, { hmm: 1 })).redeem(req)).kind).toBe('unknown');
+  });
+  it('请求带 CARDSHOP_SECRET、只打 127.0.0.1 的两个路由，请求体是 { key, userId, coins }', async () => {
+    const seen: { url: string; auth: string | null; body: string | null }[] = [];
+    const impl = async (url: string, init?: RequestInit) => {
+      seen.push({ url, auth: new Headers(init?.headers).get('authorization'), body: (init?.body as string) ?? null });
+      return new Response(JSON.stringify({ ok: true, opened: true, bal: 1 }), { status: 200 });
+    };
+    const w = createWalletClient({ mode: 'live', port: 4321, secret: 'shop-secret', mockCoins: 0, fetchImpl: impl as unknown as typeof fetch });
+    await w.balance(UID);
+    await w.redeem(req);
+    expect(seen.map((s) => s.url)).toEqual([`http://127.0.0.1:4321/wallet/${UID}`, 'http://127.0.0.1:4321/wallet/cardshop-redeem']);
+    expect(seen.every((s) => s.auth === 'Bearer shop-secret')).toBe(true);
+    expect(JSON.parse(seen[1]!.body!)).toEqual({ key: req.key, userId: UID, coins: 5 });
+  });
+  it('兑换单的 key 符合旺财的格式：[\\w:.-]，1～80 个字符', () => {
+    const key = redeemKey({ id: 2_147_483_647, created_at: 9_999_999_999_999 } as never);
+    expect(key).toMatch(/^[\w:.-]{1,80}$/);
   });
   it('mock：同一个 key 只入账一次，每周上限', async () => {
     const w = createWalletClient({ mode: 'mock', port: null, secret: null, mockCoins: 100 });
     expect(await w.redeem(req)).toMatchObject({ kind: 'ok', replay: false, bal: 105 });
     expect(await w.redeem(req)).toMatchObject({ kind: 'ok', replay: true });
-    expect((await w.redeem({ ...req, key: 'k2', coins: EXCHANGE.weeklyCapCoins })).kind).toBe('rejected');
+    expect(await w.redeem({ ...req, key: 'k2', coins: EXCHANGE.weeklyCapCoins })).toMatchObject({ kind: 'rejected', code: 'USER_WEEKLY_CAP' });
     expect((await w.balance(UID)).coins).toBe(105);
   });
 });
@@ -111,8 +141,8 @@ describe('金币兑换接口（FR-EXCH-1～4）', () => {
     const h = await login(app);
     repo.db.prepare('UPDATE players SET credits = 10000').run();
     const r = (await exchange(app, h, 50)).json() as ExchangeOrderResponse;
-    expect(r).toMatchObject({ credits: 10000, order: { status: 'failed', error: '还没开户（进服满 3 天自动开户）' } });
-    const refund = repo.db.prepare("SELECT COUNT(*) AS n FROM events_log WHERE kind = 'credits' AND json_extract(data, '$.why') = 'exchange_refund'").get() as { n: number };
+    expect(r).toMatchObject({ credits: 10000, order: { status: 'failed', error: '你还没在旺财开户，或者不在这个 Discord 服务器里' } });
+    const refund = repo.db.prepare("SELECT COUNT(*) AS n FROM events_log WHERE kind = 'credits' AND json_extract(data, '$.why') = 'exchange_refund' AND json_extract(data, '$.code') = 'NO_ACCOUNT'").get() as { n: number };
     expect(refund.n).toBe(1);
   });
 

@@ -232,7 +232,7 @@ kanu/
 | FR-EXCH-1 | 兑换页显示汇率、本周剩余额度（含下次重置时间）、要扣的信用点，玩家确认后才兑。实现：店铺页的"换旺财金币"面板（`GET /api/exchange`），二次确认后 `POST /api/exchange { coins }`（幂等），下面列最近的兑换单（已到账 / 正在到账 / 没换成已退回） | MVP |
 | FR-EXCH-2 | 只能信用点 → 金币；汇率和每周上限按 DESIGN 11；"一周"从悉尼时间周一 00:00 起算 | MVP |
 | FR-EXCH-3 | 欠租中不能兑换；兑换只能动超过下次租金的那部分信用点（租金保证金，DESIGN 7），换蓝图同理。店主不用留 | MVP |
-| FR-EXCH-4 | 兑换流程按 6.3 节实现，保证不会"扣了信用点没到账"，也不会"两边都拿到"。实现：迁移 18 加 exchanges 表；旺财 key = `cardshop:<兑换单 id>-<建单时间>`；每周上限卡奴这边也查一遍（pending 和到账的都算）；pending 每 EXCHANGE.retryMinutes 分钟用同一个 key 重试，超过 EXCHANGE.alertHours 写 events_log（exchange_alert）和服务器错误日志、停止自动重试（管理员频道报警等 FR-ADMIN 做好后接上） | MVP |
+| FR-EXCH-4 | 兑换流程按 6.3 节实现，保证不会"扣了信用点没到账"，也不会"两边都拿到"。实现：迁移 18 加 exchanges 表；旺财 key = `cardshop:<兑换单 id>-<建单时间>`；每人每周上限卡奴这边也查一遍（pending 和到账的都算）；只有旺财回 `retryable: false` 才退信用点，错误码翻成中文；pending 每 EXCHANGE.retryMinutes 分钟用同一个 key 重试，超过 EXCHANGE.alertHours 写 events_log（exchange_alert）和服务器错误日志、停止自动重试（管理员频道报警等 FR-ADMIN 做好后接上） | MVP |
 | FR-EXCH-5 | 资产榜把累计已兑出的信用点计入 | 第三阶段 |
 
 ### 4.8 管理（ADMIN）
@@ -363,40 +363,42 @@ MVP 需要的表（字段为主要字段，类型和索引在实现时定）：
 
 ### 6.3 卡奴服务器 ↔ 旺财钱包
 
-**旺财侧要做的改动**（在 oceania-bot 仓库里，单独提交）：
+> 2026-12-12 服主回复：合规和同机拓扑确认没问题；旺财侧基于现网最新版 oceania-bot 由服主那边改好上线，部署完把 `CARDSHOP_SECRET` 发给卡奴联调。之前我们提的 PR（BobZhu99/oceania-bot#6，`weeklyCap: 2000`、48 小时 TTL 的写法）以服主这版为准。下面是定下来的口径和契约。
 
-> 2026-11-25：以下 1–4 条已在 oceania-bot 的 `feat/cardshop-redeem` 分支实现，PR BobZhu99/oceania-bot#6 等审核合并；第 5 条（总经济登记）写在 PR 说明里请服主那边登记。
+**试运行口径**（后续视数据可调）：汇率 10 信用点 = 1 金币，单向；每人每周 1,000 金币（悉尼周一 00:00 刷新）；全服每周 25,000 金币（旺财兜底）；不设等级和入服天数门槛，在本 Discord 服务器里开户即可兑换。
 
-1. `src/wallet-core.js`：在 `WALLET` 里加 `cardshop: { rate: 10, weeklyCap: 2000 }`；新增 `cardshopRedeem(s, { key, uid, coins, week, now })`，`week` 由调用方传悉尼时间该周周一的日期（和 `day` 一样是 `YYYY-MM-DD`）：
-    - 用现有的 `once(s, key, now, fn)` 做幂等；
-    - 未开户返回 `{ ok: false, error: '还没开户（进服满 3 天自动开户）' }`；
-    - `coins` 必须是正整数；本周累计加这次超过 `weeklyCap` 就拒绝。周累计不能放 `s.daily`（`rollDay` 每天会清空），要单独一张表，比如 `s.cardshop[uid] = { week, coins }`，并加进 `normalizeWalletState` 的字段清单；
-    - 用 `credit(s, uid, coins, 'cardshop', null, now, ledger)` 入账，返回 `{ ok: true, coins, bal, ledger }`。
-2. `src/index.js` 的 `walletApi` 加 `cardshopRedeem({ key, userId, coins })`：调内核、写流水、存盘，参照现有 `prop` 的写法。
-3. `src/control-server.js` 的 `routes` 加 `'/wallet/cardshop-redeem': api.cardshopRedeem`，并在文件头注释的接口清单里补一行。
-4. `scripts/wallet-drill.mjs` 补用例：同一个 key 只入账一次、超额拒绝、未开户拒绝、非正整数拒绝。
-5. 在总经济文档里登记这个新的金币产出口。
+**鉴权**：同机走 127.0.0.1。卡奴用服主单独配的 `CARDSHOP_SECRET`（`Authorization: Bearer <CARDSHOP_SECRET>`），只放行 `GET /wallet/<discordId>` 和 `POST /wallet/cardshop-redeem`，别的路由回 403。
 
 **卡奴侧的调用**
 
 ```
 POST http://127.0.0.1:${WANGCAI_CONTROL_PORT}/wallet/cardshop-redeem
-Authorization: Bearer ${WANGCAI_CONTROL_SECRET}
-{ "key": "cardshop:<兑换单 id>", "userId": "<discord id>", "coins": 50 }
+Authorization: Bearer ${CARDSHOP_SECRET}
+{ "key": "cardshop:<兑换单 id>-<建单时间>", "userId": "<discord id>", "coins": 50 }
 ```
+
+key 只能用 `[\w:.-]`、长度 1～80；旺财自动加命名空间并**持久去重**（不再有 48 小时 TTL），同一个 key 重试多少次都只入账一次。
+
+**响应契约**
+
+| 情况 | 响应 | 卡奴怎么处理 |
+| --- | --- | --- |
+| 成功 / 幂等重放 | HTTP 200 `{ ok: true, coins, bal, weekCoins, weeklyCap, remaining, replay?: true }` | 标记 done |
+| 终态拒绝 | HTTP 200 `{ ok: false, retryable: false, error }`，`error` 是 `DISABLED`（开关关闭 / 维护中）、`INVALID_PARAMS`、`NO_ACCOUNT`（不在服务器或未开户）、`USER_WEEKLY_CAP`（附 `weekCoins, weeklyCap, remaining`）、`GLOBAL_WEEKLY_CAP`（附 `globalWeekCoins, globalWeeklyCap`） | 一个事务里退信用点、标记 failed，错误码翻成中文给玩家看（`rejectMessage`） |
+| 可重试 | HTTP 200 `{ ok: false, retryable: true }`（`WALLET_NOT_READY`、`MEMBER_FETCH_FAILED`），或 HTTP 非 200（403 / 404 / 5xx）、超时、连不上 | 保持 pending、不退，用同一个 key 重试；旺财不把这类失败记进已兑表 |
+
+`ok: false` 但没写 `retryable` 的也按"可重试"处理：只有旺财明说 `retryable: false` 才退信用点（CLAUDE.md 第 7 条）。
 
 **兑换流程（FR-EXCH-4）**
 
-1. 在一个事务里：检查额度和宽限期 → 扣信用点 → 插入 exchanges 记录（status = pending）。
+1. 在一个事务里：检查额度和宽限期 → 扣信用点 → 插入 exchanges 记录（status = pending）。卡奴自己也按每人每周上限查一遍（pending 和到账的都算）；全服上限只有旺财知道，卡奴不预查。
 2. 调旺财接口。
-3. 返回 `ok: true`（包括 `replay: true`）→ 标记 done。
-4. 返回 `ok: false`（明确拒绝）→ 在一个事务里退回信用点，标记 failed，把旺财的错误原因展示给玩家。
-5. 超时、连接失败、HTTP 401 / 404 / 5xx（旺财对业务错误一律回 HTTP 200 + `ok: false`；503 表示钱包没开，404 说明旺财还没上这个接口）→ 保持 pending，不退信用点。定时任务每 10 分钟用**同一个 key** 重试所有 pending 单子。旺财的 `once()` 连拒绝结果也会记住，所以同一个 key 重试拿到的结论不会变。
-6. pending 超过 24 小时，在管理员频道报警并停止自动重试，由管理员处理。因为旺财只记得幂等 key 48 小时，人工处理必须在这之前完成。
+3. 成功（包括 `replay: true`）→ 标记 done。
+4. 终态拒绝 → 在一个事务里退回信用点，标记 failed，写 events_log（带错误码），把原因展示给玩家。
+5. 可重试 → 保持 pending，不退信用点。定时任务每 10 分钟用**同一个 key** 重试所有 pending 单子。
+6. pending 超过 24 小时，报警并停止自动重试，由管理员处理：先查旺财流水，或在管理页点"重试"（同一个 key 持久去重，不限时），再决定核实到账还是退信用点。
 
 **余额查询**：`GET /wallet/<discordId>`，只读，用于首页显示。
-
-> 以上按 2026-11 版旺财代码核对过：`handleWallet` 对业务结果回 200，`walletApi` 的每个写方法先 `walletEnsure`（够格就顺手开户）再调内核，最后 `walletFinish` 写流水和存盘。新接口照 `prop` 的三行写法即可。
 
 ### 6.4 跨仓库协作
 
@@ -410,8 +412,8 @@ Authorization: Bearer ${WANGCAI_CONTROL_SECRET}
     └── kanu/          # 卡奴
     ```
     改旺财的部分提交到 oceania-bot，改卡奴的部分提交到 kanu，不要混在一个提交里。
-- **权限**：oceania-bot 属于 BobZhu99。旺财侧的改动（6.3 的 1–5 条）以 Pull Request 提交，由他审核合并；改完必须跑 `npm run check`（包含 `wallet-drill` 和 `wallet-flow-drill`）。
-- **上线顺序**：先部署旺财的 `/wallet/cardshop-redeem`，再开放卡奴的兑换功能。顺序反了也不会丢钱：卡奴调用会拿到 404，兑换单保持 pending，旺财上线后由重试任务自动补到账，只是会延迟。
+- **权限**：oceania-bot 属于 BobZhu99。`/wallet/cardshop-redeem` 由服主那边实现上线（2026-12-12 定）；以后卡奴需要旺财侧改动，仍以 Pull Request 提交，由他审核合并，改完必须跑 `npm run check`（包含 `wallet-drill` 和 `wallet-flow-drill`）。
+- **上线顺序**：先部署旺财的 `/wallet/cardshop-redeem`、拿到 `CARDSHOP_SECRET`，再开放卡奴的兑换功能。顺序反了也不会丢钱：卡奴调用会拿到 403 / 404，兑换单保持 pending，旺财上线后由重试任务自动补到账，只是会延迟（超过 24 小时会报警，转管理员手动重试）。
 - **本地联调**：旺财的 `scripts/wallet-flow-drill.mjs --serve` 可以起一个真的 control-server 给外部程序联调（旺财牌局就是这么用的），卡奴开发兑换功能时用它，不要连生产钱包。
 
 ## 7. 定时任务
@@ -495,7 +497,7 @@ Authorization: Bearer ${WANGCAI_CONTROL_SECRET}
 | `ADMIN_USER_IDS` / `ADMIN_ROLE_ID` | 管理员 |
 | `PORT` | 服务器端口（隧道指向它） |
 | `SESSION_SECRET` | 会话 token 签名 |
-| `WANGCAI_CONTROL_PORT` / `WANGCAI_CONTROL_SECRET` | 调旺财 `/wallet/*`，和旺财的 `CONTROL_PORT` / `CONTROL_SECRET` 一致 |
+| `WANGCAI_CONTROL_PORT` / `CARDSHOP_SECRET` | 调旺财 `/wallet/*`：端口和旺财的 `CONTROL_PORT` 一致；secret 是服主给卡奴单独配的，只放行两个钱包路由（SRS 6.3） |
 | `DB_PATH` | SQLite 文件路径 |
 | `KANU_DISABLED` | 维护开关 |
 

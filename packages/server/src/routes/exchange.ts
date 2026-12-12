@@ -2,8 +2,8 @@
 //   GET  /api/exchange           汇率、本周额度、能兑多少、最近的兑换单、金币余额
 //   POST /api/exchange { coins } 兑换（幂等）
 // 流程：一个事务里检查额度和租金保证金 → 扣信用点 → 插 pending 兑换单；再调旺财 /wallet/cardshop-redeem（key = 兑换单）：
-//   ok → done；明确拒绝 → 一个事务里退信用点、failed；超时 / 连不上 / 404 / 5xx → 保持 pending，不退，
-//   每 EXCHANGE.retryMinutes 分钟用同一个 key 重试；超过 alertHours 还是 pending 就报警、停止自动重试，由管理员处理。
+//   ok → done；明确拒绝（retryable: false）→ 一个事务里退信用点、failed；超时 / 连不上 / 403 / 404 / 5xx / retryable: true → 保持 pending，不退，
+//   每 EXCHANGE.retryMinutes 分钟用同一个 key 重试（旺财持久去重，重试多少次都只入账一次）；超过 alertHours 还是 pending 就报警、停止自动重试，由管理员处理。
 import type { FastifyInstance } from 'fastify';
 import { EXCHANGE } from '@kanu/shared/balance';
 import type { ExchangeOrderResponse, ExchangeResponse, ExchangeView } from '@kanu/shared/types';
@@ -44,7 +44,7 @@ export function applyRedeem(deps: Deps, id: number, result: RedeemResult, now: n
       const player = repo.getPlayer(row.owner_id)!;
       const credits = player.credits + row.credits;
       repo.setCreditsPity(row.owner_id, credits, player.pity_count);
-      repo.logCredits(row.owner_id, now, row.credits, 'exchange_refund', credits, { exchange: id, error: result.error });
+      repo.logCredits(row.owner_id, now, row.credits, 'exchange_refund', credits, { exchange: id, code: result.code, error: result.error });
       repo.setExchange(id, { status: 'failed', error: result.error, now, attempt: true });
     } else {
       repo.setExchange(id, { status: 'pending', error: result.reason, now, attempt: true });
@@ -60,7 +60,7 @@ export async function retryPendingExchanges(deps: Deps, now: number, log: { erro
     if (now - row.created_at > EXCHANGE.alertHours * 3600e3) {
       deps.repo.setExchange(row.id, { status: 'pending', error: row.error, now, alerted: true });
       deps.repo.logEvent(row.owner_id, now, 'exchange_alert', { exchange: row.id, coins: row.coins, credits: row.credits, attempts: row.attempts, lastError: row.error });
-      log.error(`[exchange] 兑换单 ${row.id}（${row.owner_id}，${row.coins} 金币）超过 ${EXCHANGE.alertHours} 小时还没到账，已停止自动重试，请管理员处理（旺财只记得 key 48 小时）：${row.error ?? ''}`);
+      log.error(`[exchange] 兑换单 ${row.id}（${row.owner_id}，${row.coins} 金币）超过 ${EXCHANGE.alertHours} 小时还没到账，已停止自动重试，请管理员处理（同一个 key 手动重试是安全的）：${row.error ?? ''}`);
       continue;
     }
     const result = await deps.wallet.redeem({ key: redeemKey(row), userId: row.owner_id, coins: row.coins, week: row.week });

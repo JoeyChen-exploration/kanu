@@ -32,7 +32,7 @@ Discord 客户端 ──iframe──> Discord 代理 (<client_id>.discordsays.co
 
 - **卡奴 Activity**（`packages/client`）：Vite + React + `@discord/embedded-app-sdk`，只负责显示和发请求。
 - **卡奴服务器**（`packages/server`）：持有全部游戏状态、随机数和规则；Discord 登录、定时任务、频道通知。
-- **旺财钱包接口**：在 oceania-bot 加 `POST /wallet/cardshop-redeem`，以 PR 提交到 oceania-bot 仓库（见 SRS 6.3、6.4）。
+- **旺财钱包接口**：oceania-bot 的 `POST /wallet/cardshop-redeem` 由服主那边实现上线（2026-12-12 定），卡奴用单独的 `CARDSHOP_SECRET` 调用，契约见 SRS 6.3。
 
 ## 计划中的目录结构
 

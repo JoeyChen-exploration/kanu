@@ -57,7 +57,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     wallet: {
       mode,
       port: env.WANGCAI_CONTROL_PORT ? Number(env.WANGCAI_CONTROL_PORT) : null,
-      secret: env.WANGCAI_CONTROL_SECRET || null,
+      secret: env.CARDSHOP_SECRET || null,
       mockCoins: Number(env.DEV_WALLET_COINS ?? 500),
     },
     clientDist: path.resolve(ROOT, 'packages', 'client', 'dist'),

@@ -625,9 +625,10 @@ export const BACKUP = { everyHours: 24, keep: 14 };
 export const EXCHANGE = {
   /** 多少信用点换 1 金币 */
   creditsPerCoin: 10,
-  /** 每人每周最多兑多少金币（悉尼时间周一 00:00 重置） */
-  weeklyCapCoins: 2000,
-  /** pending 的兑换单每几分钟用同一个 key 重试一次；超过几小时还没结论就报警、停止自动重试（旺财只记得幂等 key 48 小时，SRS 6.3） */
+  /** 每人每周最多兑多少金币（悉尼时间周一 00:00 重置）。2026-12-12 服主定的试运行口径：1,000（原提案 2,000），要和旺财那边一致。
+   *  全服每周总上限 25,000 金币由旺财兜底（GLOBAL_WEEKLY_CAP），卡奴不预查，只把拒绝原因转给玩家 */
+  weeklyCapCoins: 1000,
+  /** pending 的兑换单每几分钟用同一个 key 重试一次；超过几小时还没结论就报警、停止自动重试，交给管理员（旺财持久去重，人工重试不限时，SRS 6.3） */
   retryMinutes: 10,
   alertHours: 24,
 };
